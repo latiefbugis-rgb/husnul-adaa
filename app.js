@@ -233,6 +233,7 @@ function keTab(t) {
 function segarkan() { // data dari server berubah: gambar ulang tab daftar (bukan formulir)
   const nb = $('[data-nb="masuk"]'); if (nb) { const n = SETORAN.filter(r => !sudahDinilai(r) || r.pStatus === 'masuk').length; nb.textContent = n ? ` (${n})` : ''; }
   if (tab === 'kirim' && kunciKirim() !== kunciTerakhir) viewKirim();
+  else if ($('#kNama') && ROLE === 'murid') $('#kNama').value = (student(ME.sid) || {}).nama || '';
   if (['masuk', 'murid', 'riwayat', 'saya'].includes(tab)) TABS.find(x => x.id === tab).f(true);
   if (tab === 'nilai') renderScore();
 }
@@ -1491,7 +1492,7 @@ function viewKirim() {
   const m = student(ME.sid);
   $('#app').innerHTML = `
   <div class="c"><h2>Kirim setoran baru</h2>
-    <label>Nama</label><input value="${esc(m ? m.nama : '')}" disabled>
+    <label>Nama</label><input id="kNama" value="${esc(m ? m.nama : '')}" disabled>
     <div class="r"><div><label>Tanggal</label><input type="date" id="kTgl" value="${esc(kirim.tanggal)}"></div><div class="f0" style="width:110px"><label>Hari</label><input id="kHari" value="${hariDari(kirim.tanggal)}" disabled></div></div>
   </div>
   <div class="c"><h2>Bacaan yang disetor</h2><div id="kBacaan"></div></div>
