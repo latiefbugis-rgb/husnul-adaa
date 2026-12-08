@@ -46,9 +46,9 @@ Data dari versi sebelumnya (yang tersimpan di HP) bisa dipindahkan lewat **⚙�
 
 1. **Murid setor**: kirim rekaman halaman/surah yang dibaca.
 2. **Guru menilai**: tandai kesalahan, koreksi teks & suara, lalu simpan. Centang **Murid wajib mengirim rekaman perbaikan** (otomatis tercentang bila ada kesalahan).
-3. **Murid mengirim rekaman perbaikan**: membaca ulang bagian yang dikoreksi. Selama perbaikan belum diterima, menu *Kirim setoran* terkunci (murid belum bisa menyetor halaman baru).
-4. **Guru menyimak perbaikan** (📥 Setoran → *Perbaikan menunggu disimak*): beri catatan/koreksi suara bila perlu, lalu **✅ Terima** atau **🔁 Minta ulang** (murid mengirim perbaikan lagi).
-5. Setelah perbaikan diterima, murid **menyetor halaman berikutnya**.
+3. **Murid mengirim rekaman perbaikan**: membaca ulang bagian yang dikoreksi. Sebelum rekaman perbaikan dikirim, menu *Kirim setoran* terkunci.
+4. Setelah rekaman perbaikan **terkirim**, murid **langsung boleh menyetor halaman berikutnya**, tanpa menunggu guru menyimak.
+5. **Guru menyimak perbaikan** (📥 Setoran → *Perbaikan menunggu disimak*): beri catatan/koreksi suara bila perlu, lalu **✅ Terima** atau **🔁 Minta ulang**. Jika diminta ulang, murid harus mengirim perbaikan lagi sebelum setoran berikutnya.
 
 Di setiap langkah, guru maupun murid bisa mengirim **laporan teks** ke grup WhatsApp (tanpa rekaman).
 

@@ -22,6 +22,14 @@ service cloud.firestore {
         && akses().kode == kodeKelas();
     }
     function sidSaya() { return akses().sid; }
+    // murid/{sid}.tunda berisi id setoran yang wajib diperbaiki; bebas setor bila kosong
+    // atau rekaman perbaikannya sudah dikirim (status bukan menunggu/ulang)
+    function bebasSetor() {
+      let t = get(/databases/$(database)/documents/murid/$(sidSaya())).data.get('tunda', '');
+      return t == ''
+        || !exists(/databases/$(database)/documents/setoran/$(t))
+        || !(get(/databases/$(database)/documents/setoran/$(t)).data.get('pStatus', '') in ['menunggu', 'ulang']);
+    }
 
     match /config/umum {
       allow read: if isGuru() || isMurid();
@@ -55,8 +63,8 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'baru'
         && request.resource.data.sumber == 'murid'
-        // tidak boleh setor baru selama perbaikan belum diterima guru
-        && get(/databases/$(database)/documents/murid/$(sidSaya())).data.get('tunda', '') == ''
+        // tidak boleh setor baru selama rekaman perbaikan yang diminta belum dikirim
+        && bebasSetor()
         && !('errors' in request.resource.data)
         && !('nilai' in request.resource.data));
       // Murid hanya boleh menambah satu rekaman perbaikan ketika diminta (status menunggu/ulang)

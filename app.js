@@ -83,12 +83,8 @@ const P_LABEL = { menunggu: 'Wajib kirim perbaikan', ulang: 'Perbaikan diulang',
 const perluPerbaikan = r => r.pStatus === 'menunggu' || r.pStatus === 'ulang';
 const pillPerbaikan = r => r.pStatus ? `<span class="pill${r.pStatus === 'diterima' ? ' ok' : ''}">${P_LABEL[r.pStatus]}</span>` : '';
 const audioIds = s => [s.audioMurid, s.audioGuru, ...(s.pList || []).flatMap(p => [p.audio, p.audioGuru])].filter(Boolean).map(a => a.id);
-// murid/{sid}.tunda = id setoran yang perbaikannya belum diterima. Aturan database menolak setoran baru selama terisi.
-async function aturTunda(sid, id, kunci) {
-  const m = student(sid); if (!m) return;
-  if (kunci && m.tunda !== id) await fb.db.collection('murid').doc(sid).update({ tunda: id });
-  if (!kunci && m.tunda === id) await fb.db.collection('murid').doc(sid).update({ tunda: '' });
-}
+// murid/{sid}.tunda = id setoran yang rekaman perbaikannya belum dikirim. Aturan database menolak setoran baru
+// selama setoran itu masih berstatus menunggu/ulang. Diatur otomatis oleh sinkronTunda() di aplikasi guru.
 const tglDari = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
 // ---------- Teks Al-Qur'an, halaman & surah ----------
@@ -550,7 +546,7 @@ function laporanPerbaikan(r) {
     L.push(`🎧 Rekaman perbaikan sudah dikirim ke aplikasi. Ustadz/ustadzah: ${BASE_URL}#s=${r.id}`);
   } else {
     L.push('');
-    L.push(r.pStatus === 'diterima' ? '*Hasil: perbaikan diterima ✅*\nSilakan lanjut setor halaman berikutnya.'
+    L.push(r.pStatus === 'diterima' ? '*Hasil: perbaikan diterima ✅*\nBarakallahu fiik.'
       : '*Hasil: perbaikan perlu diulang 🔁*\nSilakan kirim rekaman perbaikan lagi lewat aplikasi.');
     if (p.catatan) { L.push(''); L.push(`Catatan: ${p.catatan}`); }
     if (p.audioGuru) { L.push(''); L.push(`🎧 Dengarkan koreksi suara: ${BASE_URL}#s=${r.id}`); }
@@ -611,9 +607,8 @@ async function simakPerbaikan(id) {
       const pList = r.pList.map((x, i) => i === n - 1 ? Object.assign({}, x, { hasil, catatan: $('#pCat').value.trim(), audioGuru: ag, tSimak: Date.now() }) : x);
       const pStatus = hasil === 'diterima' ? 'diterima' : 'ulang';
       await fb.db.collection('setoran').doc(id).update({ pStatus, pList });
-      await aturTunda(r.sid, id, pStatus !== 'diterima');
       sheetLaporan(hasil === 'diterima' ? '✅ Perbaikan diterima' : '🔁 Perbaikan diminta ulang',
-        hasil === 'diterima' ? 'Murid sudah bisa menyetor halaman berikutnya. Kabarkan ke grup WhatsApp:' : 'Murid akan diminta mengirim rekaman perbaikan lagi. Kabarkan ke grup WhatsApp:',
+        hasil === 'diterima' ? 'Murid sudah bisa melihat hasilnya di aplikasi. Kabarkan ke grup WhatsApp:' : 'Murid akan diminta mengirim rekaman perbaikan lagi. Kabarkan ke grup WhatsApp:',
         laporanPerbaikan(Object.assign({}, r, { pStatus, pList })));
     } catch (e) {
       toast('Gagal menyimpan: ' + errTeks(e));
@@ -646,7 +641,7 @@ async function lihatSetoran(id) {
       ${r.pStatus ? `<h2 style="margin-top:14px">🔁 Rekaman perbaikan ${pillPerbaikan(r)}</h2>${riwayatPerbaikanHtml(r)}
         ${!guru && perluPerbaikan(r) ? `<div class="c" style="margin:8px 0 0;border-color:var(--wn)">
           <b>${r.pStatus === 'ulang' ? 'Silakan kirim rekaman perbaikan lagi' : 'Silakan kirim rekaman perbaikan'}</b>
-          <div class="mu">Baca ulang bagian yang dikoreksi dengan memperhatikan koreksi teks & suara dari guru. Setoran halaman berikutnya bisa dikirim setelah perbaikan diterima.</div>
+          <div class="mu">Baca ulang bagian yang dikoreksi dengan memperhatikan koreksi teks & suara dari guru. Setelah rekaman perbaikan terkirim, Anda bisa langsung menyetor halaman berikutnya.</div>
           <div id="pRek" style="margin-top:8px"></div>
           <label>Pesan untuk ustadz/ustadzah (opsional)</label><textarea id="pPesan"></textarea>
           <button class="w100" id="pKirim" style="margin-top:8px">📤 Kirim rekaman perbaikan</button></div>` : ''}
@@ -675,7 +670,7 @@ async function lihatSetoran(id) {
         const au = await unggahAudio(pb, r.sid, x => b.textContent = `Mengunggah suara ${Math.round(x * 100)}%`);
         const pList = [...(r.pList || []), { audio: au, t: Date.now(), pesan: $('#pPesan').value.trim().slice(0, 500) }];
         await fb.db.collection('setoran').doc(id).update({ pStatus: 'masuk', pList });
-        sheetLaporan('✅ Rekaman perbaikan terkirim', 'Jazakallahu khairan. Ustadz/ustadzah akan menyimaknya. Kalau mau, kabarkan ke grup WhatsApp:',
+        sheetLaporan('✅ Rekaman perbaikan terkirim', 'Jazakallahu khairan. Ustadz/ustadzah akan menyimaknya, dan Anda sudah bisa menyetor halaman berikutnya. Kalau mau, kabarkan ke grup WhatsApp:',
           laporanPerbaikan(Object.assign({}, r, { pStatus: 'masuk', pList })));
       } catch (e) { toast('Gagal mengirim: ' + errTeks(e)); b.disabled = false; b.textContent = '📤 Kirim rekaman perbaikan'; }
     };
@@ -686,7 +681,6 @@ async function lihatSetoran(id) {
     if (!confirm(guru ? 'Hapus setoran ini beserta audionya?' : 'Batalkan setoran ini?')) return;
     try {
       await fb.db.collection('setoran').doc(id).delete();
-      if (guru) await aturTunda(r.sid, id, false);
       for (const a of guru ? audioIds(r) : [r.audioMurid && r.audioMurid.id]) await hapusAudio(a);
       tutupSheet(); toast(guru ? 'Setoran dihapus' : 'Setoran dibatalkan');
     } catch (e) { toast(errTeks(e)); }
@@ -756,7 +750,7 @@ async function sinkronTunda() {
   sinkronJalan = true;
   try {
     for (const m of MURID) {
-      const t = SETORAN.find(s => s.sid === m.id && s.pStatus && s.pStatus !== 'diterima');
+      const t = SETORAN.find(s => s.sid === m.id && perluPerbaikan(s));
       const harus = t ? t.id : '';
       if ((m.tunda || '') !== harus && (harus || SETORAN.length < 500)) await fb.db.collection('murid').doc(m.id).update({ tunda: harus });
     }
@@ -853,7 +847,7 @@ function viewNilai() {
     <div class="mu" style="margin-top:4px">🎤 Bisa didikte: ketuk ikon mikrofon di keyboard HP lalu bicara.</div>
     <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-size:15px;color:var(--tx);font-weight:600">
       <input type="checkbox" id="fWajib" style="width:22px;height:22px;min-height:0;flex:0 0 auto;margin:0"> Murid wajib mengirim rekaman perbaikan</label>
-    <div class="mu" style="margin:2px 0 0 32px">Murid baru bisa menyetor halaman berikutnya setelah perbaikannya Anda terima.</div>
+    <div class="mu" style="margin:2px 0 0 32px">Murid harus mengirim rekaman perbaikan dulu sebelum bisa menyetor halaman berikutnya (tidak perlu menunggu Anda menyimaknya).</div>
     <div class="r" style="margin-top:10px">
       <button class="o f0" id="btnReset">${draft.setoranId ? 'Tutup' : 'Kosongkan'}</button>
       <button id="btnSimpan">💾 Simpan penilaian</button>
@@ -1059,7 +1053,6 @@ async function simpanPenilaian() {
       const ref = fb.db.collection('setoran').doc(); id = ref.id;
       await ref.set(Object.assign(rec, { sumber: 'guru', uid: ME.uid, catatanMurid: '', dibuat: Date.now() }));
     }
-    await aturTunda(rec.sid, id, !!rec.pStatus && rec.pStatus !== 'diterima');
     for (const a of draft.hapusAudio || []) await hapusAudio(a);
     draft = newDraft(draft); saveDraft(); bersihkanPilihan();
     toast('Penilaian tersimpan');
@@ -1371,20 +1364,16 @@ function jalankanMurid() {
 }
 function judulMurid() { const m = student(ME.sid); $('#sub').textContent = `${S().kelas || 'Husnul Adaa'} · ${m ? m.nama : ''}`; }
 let kunciTerakhir = null;
-const setoranTertunda = () => SETORAN.find(perluPerbaikan) || SETORAN.find(s => s.pStatus === 'masuk')
-  || SETORAN.find(s => s.id === (student(ME.sid) || {}).tunda);
+const setoranTertunda = () => SETORAN.find(perluPerbaikan);
 const kunciKirim = () => { const t = setoranTertunda(); return t ? t.id + ':' + t.pStatus : ''; };
 function viewKirim() {
   kunciTerakhir = kunciKirim();
   const tunda = setoranTertunda();
   if (tunda) {
-    const harus = perluPerbaikan(tunda);
     $('#app').innerHTML = `<div class="c" style="border-color:var(--wn)">
-      <h2>${harus ? '🔁 Kirim rekaman perbaikan dulu' : '⏳ Perbaikan sedang disimak'}</h2>
-      <div class="mu">${harus
-        ? `Setoran <b>${esc(bacaanSingkat(tunda))}</b> (${fmtHariTgl(tunda.tanggal)}) perlu diperbaiki${tunda.pStatus === 'ulang' ? ' lagi' : ''}. Kirim rekaman perbaikan terlebih dahulu; setoran halaman berikutnya bisa dikirim setelah perbaikan diterima ustadz/ustadzah.`
-        : `Rekaman perbaikan <b>${esc(bacaanSingkat(tunda))}</b> sudah terkirim dan sedang disimak ustadz/ustadzah. Setoran halaman berikutnya bisa dikirim setelah perbaikan diterima.`}</div>
-      <button class="w100" id="kP" style="margin-top:10px">${harus ? '🔁 Buka koreksi & kirim perbaikan' : 'Lihat setoran'}</button></div>`;
+      <h2>🔁 Kirim rekaman perbaikan dulu</h2>
+      <div class="mu">Setoran <b>${esc(bacaanSingkat(tunda))}</b> (${fmtHariTgl(tunda.tanggal)}) perlu diperbaiki${tunda.pStatus === 'ulang' ? ' lagi' : ''}. Kirim rekaman perbaikannya dulu; setelah terkirim, Anda langsung bisa menyetor halaman berikutnya tanpa menunggu disimak.</div>
+      <button class="w100" id="kP" style="margin-top:10px">🔁 Buka koreksi & kirim perbaikan</button></div>`;
     $('#kP').onclick = () => lihatSetoran(tunda.id);
     return;
   }
@@ -1435,7 +1424,7 @@ function viewKirim() {
       sheetTerkirim(Object.assign({ id: ref.id }, data));
     } catch (e) {
       toast(e.code && e.code.includes('permission') && student(ME.sid) && student(ME.sid).tunda
-        ? 'Belum bisa setor halaman baru: rekaman perbaikan belum diterima ustadz/ustadzah.' : 'Gagal mengirim: ' + errTeks(e));
+        ? 'Belum bisa setor halaman baru: kirim dulu rekaman perbaikan yang diminta.' : 'Gagal mengirim: ' + errTeks(e));
       b.disabled = false; b.textContent = '📤 Kirim setoran';
     }
   };
