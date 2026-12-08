@@ -55,6 +55,8 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'baru'
         && request.resource.data.sumber == 'murid'
+        // tidak boleh setor baru selama perbaikan belum diterima guru
+        && get(/databases/$(database)/documents/murid/$(sidSaya())).data.get('tunda', '') == ''
         && !('errors' in request.resource.data)
         && !('nilai' in request.resource.data));
       // Murid hanya boleh menambah satu rekaman perbaikan ketika diminta (status menunggu/ulang)

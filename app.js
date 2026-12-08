@@ -83,6 +83,12 @@ const P_LABEL = { menunggu: 'Wajib kirim perbaikan', ulang: 'Perbaikan diulang',
 const perluPerbaikan = r => r.pStatus === 'menunggu' || r.pStatus === 'ulang';
 const pillPerbaikan = r => r.pStatus ? `<span class="pill${r.pStatus === 'diterima' ? ' ok' : ''}">${P_LABEL[r.pStatus]}</span>` : '';
 const audioIds = s => [s.audioMurid, s.audioGuru, ...(s.pList || []).flatMap(p => [p.audio, p.audioGuru])].filter(Boolean).map(a => a.id);
+// murid/{sid}.tunda = id setoran yang perbaikannya belum diterima. Aturan database menolak setoran baru selama terisi.
+async function aturTunda(sid, id, kunci) {
+  const m = student(sid); if (!m) return;
+  if (kunci && m.tunda !== id) await fb.db.collection('murid').doc(sid).update({ tunda: id });
+  if (!kunci && m.tunda === id) await fb.db.collection('murid').doc(sid).update({ tunda: '' });
+}
 const tglDari = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
 // ---------- Teks Al-Qur'an, halaman & surah ----------
@@ -605,6 +611,7 @@ async function simakPerbaikan(id) {
       const pList = r.pList.map((x, i) => i === n - 1 ? Object.assign({}, x, { hasil, catatan: $('#pCat').value.trim(), audioGuru: ag, tSimak: Date.now() }) : x);
       const pStatus = hasil === 'diterima' ? 'diterima' : 'ulang';
       await fb.db.collection('setoran').doc(id).update({ pStatus, pList });
+      await aturTunda(r.sid, id, pStatus !== 'diterima');
       sheetLaporan(hasil === 'diterima' ? '✅ Perbaikan diterima' : '🔁 Perbaikan diminta ulang',
         hasil === 'diterima' ? 'Murid sudah bisa menyetor halaman berikutnya. Kabarkan ke grup WhatsApp:' : 'Murid akan diminta mengirim rekaman perbaikan lagi. Kabarkan ke grup WhatsApp:',
         laporanPerbaikan(Object.assign({}, r, { pStatus, pList })));
@@ -679,6 +686,7 @@ async function lihatSetoran(id) {
     if (!confirm(guru ? 'Hapus setoran ini beserta audionya?' : 'Batalkan setoran ini?')) return;
     try {
       await fb.db.collection('setoran').doc(id).delete();
+      if (guru) await aturTunda(r.sid, id, false);
       for (const a of guru ? audioIds(r) : [r.audioMurid && r.audioMurid.id]) await hapusAudio(a);
       tutupSheet(); toast(guru ? 'Setoran dihapus' : 'Setoran dibatalkan');
     } catch (e) { toast(errTeks(e)); }
@@ -726,7 +734,7 @@ function mulaiGuru(u) {
   unsub.push(db.collection('config').doc('rahasia').onSnapshot(d => { KODE = d.exists ? d.data().kode || '' : ''; if (tab === 'masuk') viewMasuk(); }, gagal));
   unsub.push(db.collection('murid').onSnapshot(s => { MURID = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan(); }, gagal));
   unsub.push(db.collection('setoran').orderBy('dibuat', 'desc').limit(500).onSnapshot(s => {
-    SETORAN = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan();
+    SETORAN = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan(); sinkronTunda();
   }, gagal));
   pasangNav([
     { id: 'masuk', i: '📥', n: 'Setoran', f: viewMasuk },
@@ -741,6 +749,20 @@ function mulaiGuru(u) {
 }
 
 // ----- Setoran masuk -----
+// Pastikan kunci murid sesuai dengan perbaikan yang masih berjalan (juga untuk data lama)
+let sinkronJalan = false;
+async function sinkronTunda() {
+  if (sinkronJalan || !MURID.length) return;
+  sinkronJalan = true;
+  try {
+    for (const m of MURID) {
+      const t = SETORAN.find(s => s.sid === m.id && s.pStatus && s.pStatus !== 'diterima');
+      const harus = t ? t.id : '';
+      if ((m.tunda || '') !== harus && (harus || SETORAN.length < 500)) await fb.db.collection('murid').doc(m.id).update({ tunda: harus });
+    }
+  } catch (e) { console.warn('sinkron', e); }
+  sinkronJalan = false;
+}
 function viewMasuk() {
   const baru = SETORAN.filter(r => !sudahDinilai(r)).sort((a, b) => a.dibuat - b.dibuat);
   const pm = SETORAN.filter(r => r.pStatus === 'masuk').sort((a, b) => a.pList[a.pList.length - 1].t - b.pList[b.pList.length - 1].t);
@@ -1037,6 +1059,7 @@ async function simpanPenilaian() {
       const ref = fb.db.collection('setoran').doc(); id = ref.id;
       await ref.set(Object.assign(rec, { sumber: 'guru', uid: ME.uid, catatanMurid: '', dibuat: Date.now() }));
     }
+    await aturTunda(rec.sid, id, !!rec.pStatus && rec.pStatus !== 'diterima');
     for (const a of draft.hapusAudio || []) await hapusAudio(a);
     draft = newDraft(draft); saveDraft(); bersihkanPilihan();
     toast('Penilaian tersimpan');
@@ -1348,7 +1371,8 @@ function jalankanMurid() {
 }
 function judulMurid() { const m = student(ME.sid); $('#sub').textContent = `${S().kelas || 'Husnul Adaa'} · ${m ? m.nama : ''}`; }
 let kunciTerakhir = null;
-const setoranTertunda = () => SETORAN.find(perluPerbaikan) || SETORAN.find(s => s.pStatus === 'masuk');
+const setoranTertunda = () => SETORAN.find(perluPerbaikan) || SETORAN.find(s => s.pStatus === 'masuk')
+  || SETORAN.find(s => s.id === (student(ME.sid) || {}).tunda);
 const kunciKirim = () => { const t = setoranTertunda(); return t ? t.id + ':' + t.pStatus : ''; };
 function viewKirim() {
   kunciTerakhir = kunciKirim();
@@ -1409,7 +1433,11 @@ function viewKirim() {
       simpanK();
       keTab('saya');
       sheetTerkirim(Object.assign({ id: ref.id }, data));
-    } catch (e) { toast('Gagal mengirim: ' + errTeks(e)); b.disabled = false; b.textContent = '📤 Kirim setoran'; }
+    } catch (e) {
+      toast(e.code && e.code.includes('permission') && student(ME.sid) && student(ME.sid).tunda
+        ? 'Belum bisa setor halaman baru: rekaman perbaikan belum diterima ustadz/ustadzah.' : 'Gagal mengirim: ' + errTeks(e));
+      b.disabled = false; b.textContent = '📤 Kirim setoran';
+    }
   };
 }
 async function viewSaya() {
