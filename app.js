@@ -309,23 +309,40 @@ function pasangPerekam(el, { blob, onBlob, label }) {
     try { rec = new MediaRecorder(stream, Object.assign({ audioBitsPerSecond: 48000 }, mime ? { mimeType: mime } : {})); }
     catch (e) { rec = new MediaRecorder(stream); }
     rec.ondataavailable = ev => ev.data && ev.data.size && parts.push(ev.data);
+    // Durasi hanya dihitung saat merekam (bagian yang dijeda tidak dihitung)
+    let akum = 0;
+    const durasi = () => (akum + (mulai ? Date.now() - mulai : 0)) / 1000;
     rec.onstop = () => {
       clearInterval(jam); stream.getTracks().forEach(t => t.stop());
       const b = new Blob(parts, { type: (rec.mimeType || mime || 'audio/mp4').split(';')[0] });
-      b._dur = (Date.now() - mulai) / 1000;
+      b._dur = durasi();
       blob = b; onBlob(b); gambar();
     };
     rec.start(1000); mulai = Date.now();
-    el.innerHTML = `<div class="aud"><div class="r" style="align-items:center"><div><span class="recdot"></span><b class="tm" data-t>0:00</b> <span class="mu">merekam…</span></div><button class="d f0" data-stop>■ Selesai</button></div></div>`;
+    const bisaJeda = typeof rec.pause === 'function';
+    el.innerHTML = `<div class="aud"><div class="r" style="align-items:center"><div><span class="recdot"></span><b class="tm" data-t>0:00</b> <span class="mu" data-st>merekam…</span></div>
+      ${bisaJeda ? '<button class="o f0" data-jeda>⏸ Jeda</button>' : ''}<button class="d f0" data-stop>■ Selesai</button></div></div>`;
     el.querySelector('[data-stop]').onclick = () => rec.state !== 'inactive' && rec.stop();
+    if (bisaJeda) el.querySelector('[data-jeda]').onclick = e => {
+      const dot = el.querySelector('.recdot'), st = el.querySelector('[data-st]');
+      try {
+        if (rec.state === 'recording') {
+          rec.pause(); akum += Date.now() - mulai; mulai = 0;
+          e.target.textContent = '▶ Lanjut'; dot.classList.add('p'); st.textContent = 'dijeda';
+        } else if (rec.state === 'paused') {
+          rec.resume(); mulai = Date.now();
+          e.target.textContent = '⏸ Jeda'; dot.classList.remove('p'); st.textContent = 'merekam…';
+        }
+      } catch (err) { toast('Jeda tidak didukung di HP ini'); }
+    };
     jam = setInterval(() => {
-      const d = (Date.now() - mulai) / 1000;
+      const d = durasi();
       const t = el.querySelector('[data-t]'); if (t) t.textContent = fmtDur(d);
       if (d >= MAKS_REKAM && rec.state !== 'inactive') { rec.stop(); toast('Rekaman maksimal 15 menit'); }
     }, 500);
   };
   gambar();
-  return { sedangRekam: () => rec && rec.state === 'recording' };
+  return { sedangRekam: () => rec && (rec.state === 'recording' || rec.state === 'paused') };
 }
 function ukurDurasi(blob) {
   return new Promise(res => {
@@ -487,6 +504,54 @@ function unduh(isi, nama, type) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
+// Laporan setoran dari murid (sebelum dinilai) untuk grup WhatsApp
+function laporanSetoran(r) {
+  const st = S(), L = [];
+  L.push('*SETORAN TAHSIN*' + (st.kelas ? '\n' + st.kelas : ''));
+  L.push('');
+  L.push(`Nama: ${namaDari(r)}`);
+  L.push(`Hari/tanggal: ${fmtHariTgl(r.tanggal)}`);
+  L.push(`Bacaan: ${bacaanLabel(r)}`);
+  if (r.audioMurid && r.audioMurid.dur) L.push(`Durasi rekaman: ${fmtDur(r.audioMurid.dur)}`);
+  if (r.catatanMurid) L.push(`Pesan: ${r.catatanMurid}`);
+  L.push('');
+  L.push(`🎧 Rekaman sudah dikirim ke aplikasi. Ustadz/ustadzah: ${BASE_URL}#s=${r.id}`);
+  return L.join('\n');
+}
+const EKSTENSI = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/opus': 'opus', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/amr': 'amr' };
+// Tombol "kirim suara + teks": membagikan file rekaman lewat menu Bagikan HP (bisa pilih grup WhatsApp)
+function tombolBagikanFile() {
+  return navigator.canShare ? '<button class="w100" id="shFile" style="margin-top:8px;background:#25d366;color:#04210f" disabled>🎧 Kirim rekaman + teks ke WhatsApp…</button>' : '';
+}
+function bindBagikanFile(teks, ambilBlob, nama) {
+  const b = $('#shFile'); if (!b) return;
+  let file = null;
+  Promise.resolve(ambilBlob()).then(bl => {
+    if (!bl) throw 0;
+    const type = (bl.type || 'audio/mp4').split(';')[0];
+    file = new File([bl], `${nama}.${EKSTENSI[type] || 'm4a'}`, { type });
+    if (!navigator.canShare({ files: [file] })) throw 0;
+    b.disabled = false;
+  }).catch(() => b.remove());
+  b.onclick = () => {
+    if (!file) return;
+    navigator.share({ files: [file], text: teks }).catch(e => { if (e.name !== 'AbortError') toast('Tidak bisa membagikan rekaman. Pakai tombol WhatsApp (teks saja).'); });
+  };
+}
+const ambilBlobAudio = m => m ? muatAudio(m).then(u => fetch(u)).then(r => r.blob()) : null;
+const namaFile = r => `setoran-${(namaDari(r) || 'murid').replace(/[^\w]+/g, '-').toLowerCase()}-${r.tanggal}`;
+function sheetTerkirim(r, blob) {
+  const teks = laporanSetoran(r);
+  sheet(`<h2>✅ Setoran terkirim</h2>
+    <div class="mu">Jazakallahu khairan. Ustadz/ustadzah sudah bisa mendengarkan rekaman Anda di aplikasi. Kalau mau, kabarkan juga ke grup WhatsApp:</div>
+    <div class="c" style="background:var(--bg);margin-top:8px"><pre class="rep">${esc(teks)}</pre></div>
+    ${tombolBagikanFile()}${tombolBagikan()}
+    <div class="mu" style="margin-top:6px">Tombol hijau besar mengirim <b>file rekaman beserta teks</b>; pilih WhatsApp lalu grup kelas. Tombol <b>WhatsApp</b> kecil hanya mengirim teks.</div>
+    <button class="o w100" id="tTutup" style="margin-top:10px">Tutup</button>`);
+  bindBagikan(teks); bindBagikanFile(teks, () => blob, namaFile(r));
+  $('#tTutup').onclick = tutupSheet;
+}
+
 // ---------- Hasil setoran (dilihat murid & guru) ----------
 async function lihatSetoran(id) {
   const r = SETORAN.find(s => s.id === id);
@@ -494,6 +559,7 @@ async function lihatSetoran(id) {
   try { await quran(); } catch (e) { toast(errTeks(e)); return; }
   const guru = ROLE === 'guru', dinilai = sudahDinilai(r);
   const teks = dinilai ? laporan(r) : '';
+  const teksMurid = dinilai ? teks : laporanSetoran(r);
   sheet(`<div class="r" style="align-items:center;margin-bottom:4px"><h2 style="margin:0">${esc(namaDari(r))}</h2>
       <div class="f0" style="display:flex;align-items:center;gap:8px">${dinilai ? `<b style="font-size:24px">${r.nilai}</b><span class="grade">${esc(r.huruf)}</span>` : '<span class="pill">Menunggu dinilai</span>'}</div></div>
     <div class="mu">${fmtHariTgl(r.tanggal)} · ${esc(bacaanLabel(r))}</div>
@@ -507,12 +573,16 @@ async function lihatSetoran(id) {
         <div class="ar mushaf-ro" style="--qs:${Math.max(20, fontQ() - 4)}px">${mushafHtml(r, r.errors)}</div></details>` : ''}
       ${guru ? '<h2 style="margin-top:14px">Laporan untuk WhatsApp</h2><div class="c" style="background:var(--bg)"><pre class="rep">' + esc(teks) + '</pre></div>' + tombolBagikan() : ''}`
     : '<div class="empty">Setoran sudah diterima. Hasil penilaian akan muncul di sini setelah guru menilai.</div>'}
+    ${guru ? '' : `<h2 style="margin-top:14px">Kirim ke grup WhatsApp</h2>
+      <details><summary class="mu">Lihat teks yang dikirim</summary><div class="c" style="background:var(--bg)"><pre class="rep">${esc(teksMurid)}</pre></div></details>
+      ${r.audioMurid ? tombolBagikanFile() : ''}${tombolBagikan()}`}
     <div class="r" style="margin-top:10px">
       ${guru ? '<button class="d f0" id="sDel">Hapus</button><button class="o" id="sEdit">' + (dinilai ? 'Ubah nilai' : 'Nilai sekarang') + '</button>' : ''}
       ${!guru && !dinilai && r.uid === ME.uid ? '<button class="d f0" id="sDel">Batalkan setoran</button>' : ''}
       <button class="o" id="sTutup">Tutup</button></div>`);
   isiPemutar($('#sheetIn'));
   if (guru && dinilai) bindBagikan(teks);
+  if (!guru) { bindBagikan(teksMurid); bindBagikanFile(teksMurid, () => ambilBlobAudio(r.audioMurid), namaFile(r)); }
   $('#sTutup').onclick = tutupSheet;
   if ($('#sEdit')) $('#sEdit').onclick = () => { tutupSheet(); bukaSetoran(id); };
   if ($('#sDel')) $('#sDel').onclick = async () => {
@@ -1200,18 +1270,21 @@ function viewKirim() {
     try {
       const au = await unggahAudio(kirimAudio, ME.sid, p => b.textContent = `Mengunggah suara ${Math.round(p * 100)}%`);
       b.textContent = 'Mengirim…';
-      await fb.db.collection('setoran').doc().set({
+      const ref = fb.db.collection('setoran').doc();
+      const data = {
         sid: ME.sid, nama: (student(ME.sid) || {}).nama || '', uid: ME.uid, sumber: 'murid', tanggal: kirim.tanggal, mode: kirim.mode,
         h1: kirim.h1, h2: kirim.h2, surah: kirim.surah, dari: kirim.dari, sampai: kirim.sampai, catatanMurid: (kirim.catatan || '').trim().slice(0, 500),
         audioMurid: au, status: 'baru', dibuat: Date.now(),
-      });
+      };
+      await ref.set(data);
+      const blobTerkirim = kirimAudio;
       kirimAudio = null;
       // siapkan setoran berikutnya: lanjut ke halaman setelahnya
       const n = kirim.h2 - kirim.h1;
       Object.assign(kirim, { h1: Math.min(JUMLAH_HAL, kirim.h2 + 1), h2: Math.min(JUMLAH_HAL, kirim.h2 + 1 + n), catatan: '' });
       simpanK();
-      toast('Setoran terkirim. Jazakallahu khairan!');
       keTab('saya');
+      sheetTerkirim(Object.assign({ id: ref.id }, data), blobTerkirim);
     } catch (e) { toast('Gagal mengirim: ' + errTeks(e)); b.disabled = false; b.textContent = '📤 Kirim setoran'; }
   };
 }
