@@ -1,0 +1,81 @@
+rules_version = '2';
+// Aturan keamanan Firestore untuk aplikasi Tahsin Husnul Adaa.
+// GANTI email di fungsi isGuru() dengan email ustadz/ustadzah (huruf kecil), sama seperti di config.js.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isGuru() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['ganti@gmail.com'];
+    }
+    function kodeKelas() {
+      return get(/databases/$(database)/documents/config/rahasia).data.kode;
+    }
+    function akses() {
+      return get(/databases/$(database)/documents/akses/$(request.auth.uid)).data;
+    }
+    // Murid yang sudah memasukkan kode kelas yang benar (dan kodenya belum diganti)
+    function isMurid() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/akses/$(request.auth.uid))
+        && akses().kode == kodeKelas();
+    }
+    function sidSaya() { return akses().sid; }
+
+    match /config/umum {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+    match /config/rahasia {
+      allow read, write: if isGuru();
+    }
+
+    // akses/{uid}: tanda bahwa perangkat murid sudah memasukkan kode kelas & memilih nama
+    match /akses/{uid} {
+      allow read: if isGuru() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['kode', 'sid', 't'])
+        && request.resource.data.kode == kodeKelas()
+        && request.resource.data.sid is string
+        && (request.resource.data.sid == ''
+            || exists(/databases/$(database)/documents/murid/$(request.resource.data.sid)));
+      allow delete: if isGuru();
+    }
+
+    match /murid/{id} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+
+    match /setoran/{id} {
+      allow read: if isGuru() || (isMurid() && resource.data.sid == sidSaya());
+      allow create: if isGuru() || (isMurid()
+        && request.resource.data.sid == sidSaya()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'baru'
+        && request.resource.data.sumber == 'murid'
+        && !('errors' in request.resource.data)
+        && !('nilai' in request.resource.data));
+      allow update: if isGuru();
+      allow delete: if isGuru() || (isMurid() && resource.data.uid == request.auth.uid && resource.data.status == 'baru');
+    }
+
+    // Audio disimpan sebagai potongan (maks ~700 KB per dokumen)
+    match /audio/{aid} {
+      allow read: if isGuru() || (isMurid() && resource.data.sid == sidSaya());
+      allow create: if isGuru() || (isMurid()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.sid == sidSaya()
+        && request.resource.data.size <= 16000000);
+      allow delete: if isGuru() || (isMurid() && resource.data.uid == request.auth.uid);
+      allow update: if false;
+
+      match /potong/{i} {
+        allow read: if isGuru() || (isMurid() && get(/databases/$(database)/documents/audio/$(aid)).data.sid == sidSaya());
+        allow create, delete: if isGuru() || (isMurid() && get(/databases/$(database)/documents/audio/$(aid)).data.uid == request.auth.uid);
+        allow update: if false;
+      }
+    }
+  }
+}

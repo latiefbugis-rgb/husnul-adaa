@@ -43,16 +43,16 @@ button:disabled{opacity:.4}
 .grade{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;border-radius:9px;background:var(--p);color:var(--pt);font-weight:800;font-size:17px;padding:0 6px}
 .ar{font-family:"Amiri Quran","KFGQPC Uthmanic Script HAFS","Scheherazade New","Noto Naskh Arabic","Geeza Pro",serif;direction:rtl}
 /* teks Al-Qur'an */
-#mushaf{background:var(--q);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:var(--qs,28px);line-height:2.25;text-align:justify;text-align-last:right;max-height:60vh;overflow:auto;-webkit-user-select:none;user-select:none}
-#mushaf .bsm{text-align:center;text-align-last:center;display:block;color:var(--mu)}
-#mushaf .sh{display:block;text-align:center;text-align-last:center;border:1px solid var(--bd);border-radius:10px;background:var(--card);margin:8px 0 4px;padding:2px 8px;font-size:.85em;line-height:1.8;color:var(--p)}
-#mushaf .sh small{display:block;font:12px/1.4 system-ui,sans-serif;color:var(--mu);direction:ltr;padding-bottom:4px}
+#mushaf,.mushaf-ro{background:var(--q);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:var(--qs,28px);line-height:2.25;text-align:justify;text-align-last:right;max-height:60vh;overflow:auto;-webkit-user-select:none;user-select:none}
+#mushaf .bsm,.mushaf-ro .bsm{text-align:center;text-align-last:center;display:block;color:var(--mu)}
+#mushaf .sh,.mushaf-ro .sh{display:block;text-align:center;text-align-last:center;border:1px solid var(--bd);border-radius:10px;background:var(--card);margin:8px 0 4px;padding:2px 8px;font-size:.85em;line-height:1.8;color:var(--p)}
+#mushaf .sh small,.mushaf-ro .sh small{display:block;font:12px/1.4 system-ui,sans-serif;color:var(--mu);direction:ltr;padding-bottom:4px}
 #mushaf .w{cursor:pointer;border-radius:6px;padding:0 1px;position:relative;-webkit-tap-highlight-color:transparent}
 #mushaf .w.sel{background:var(--sel);outline:2px solid var(--p)}
-#mushaf .w.err{background:var(--rdb);color:var(--rd)}
-#mushaf .w.err.kh{background:var(--wnb);color:var(--wn)}
-#mushaf .w .n{position:absolute;top:-.2em;left:-.2em;font:700 10px/14px system-ui,sans-serif;min-width:14px;height:14px;border-radius:7px;background:var(--rd);color:#fff;text-align:center;direction:ltr}
-#mushaf .an{color:var(--p);font-size:.8em;white-space:nowrap}
+#mushaf .w.err,.mushaf-ro .w.err{background:var(--rdb);color:var(--rd)}
+#mushaf .w.err.kh,.mushaf-ro .w.err.kh{background:var(--wnb);color:var(--wn)}
+#mushaf .w .n,.mushaf-ro .w .n{position:absolute;top:-.2em;left:-.2em;font:700 10px/14px system-ui,sans-serif;min-width:14px;height:14px;border-radius:7px;background:var(--rd);color:#fff;text-align:center;direction:ltr}
+#mushaf .an,.mushaf-ro .an{color:var(--p);font-size:.8em;white-space:nowrap}
 /* nilai */
 .score{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin-bottom:12px;box-shadow:0 4px 12px rgba(0,0,0,.06)}
 .score .big{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
@@ -101,25 +101,40 @@ table.gr input{min-height:38px;padding:6px 8px}
 #toast span{display:none;background:var(--tx);color:var(--bg);padding:8px 14px;border-radius:20px;font-size:13px}
 details summary{cursor:pointer;color:var(--mu);font-size:13px;min-height:32px}
 .empty{color:var(--mu);text-align:center;padding:18px 6px;font-size:14px}
+/* audio */
+.aud{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:8px 10px;margin-top:6px}
+.aud .t{font-size:13px;font-weight:600;margin-bottom:2px}
+.aud .ab{margin-top:4px}
+.mushaf-ro{max-height:none;margin-top:6px}
+.mushaf-ro .w{position:relative;border-radius:6px;padding:0 1px}
+.aud audio{width:100%;margin-top:4px}
+.recdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--rd);margin-right:6px;animation:kedip 1s infinite}
+@keyframes kedip{50%{opacity:.25}}
+.filebtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:1px solid var(--bd);border-radius:10px;color:var(--tx);font-size:15px;font-weight:600;cursor:pointer;margin:0}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--wnb);color:var(--wn);white-space:nowrap}
+.pill.ok{background:var(--sel);color:var(--p)}
+.big2{display:block;width:100%;text-align:left;padding:16px;margin-top:10px;font-size:17px}
+.big2 small{display:block;font-weight:400;font-size:13px;opacity:.85;margin-top:2px}
+.namalist button{display:block;width:100%;text-align:left;margin-top:6px;background:transparent;color:var(--tx);border:1px solid var(--bd);font-weight:500}
+nav button{font-size:11px}
 pre.rep{white-space:pre-wrap;font:14px/1.7 system-ui,-apple-system,"Segoe UI",Roboto,"Amiri Quran",sans-serif;margin:0}
 </style>
 </head>
 <body>
 <main>
 <header>
-  <div><h1>📖 Catatan Tahsin</h1><div class="sub" id="sub">Husnul Adaa · Penilaian bacaan Al-Qur'an</div></div>
+  <div><h1>📖 Catatan Tahsin</h1><div class="sub" id="sub">Husnul Adaa · Setoran & penilaian bacaan Al-Qur'an</div></div>
 </header>
 <div id="app"><div class="c mu">Memuat…</div></div>
 </main>
 <div id="selbar"><div><span id="selinfo"></span><button class="o sm" id="selx">Batal</button><button class="sm" id="selok">Catat kesalahan</button></div></div>
-<nav><div>
-  <button data-tab="nilai" class="on"><b>📝</b>Penilaian</button>
-  <button data-tab="murid"><b>👥</b>Murid</button>
-  <button data-tab="riwayat"><b>🗂️</b>Riwayat</button>
-  <button data-tab="atur"><b>⚙️</b>Pengaturan</button>
-</div></nav>
+<nav id="nav" style="display:none"><div id="navIn"></div></nav>
 <div id="sheet"><div id="sheetIn"></div></div>
 <div id="toast"><span></span></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

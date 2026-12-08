@@ -1,16 +1,32 @@
-// Service worker Catatan Tahsin: aplikasi bisa dipasang di HP dan tetap jalan offline.
-const CACHE = 'tahsin-v2';
-const FILES = ['./', './index.html', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './amiri-quran.woff2', './quran.json'];
+// Service worker Catatan Tahsin: aplikasi bisa dipasang di HP, tampilan tetap terbuka saat offline,
+// dan menerima voice note yang dibagikan dari WhatsApp (Android).
+const CACHE = 'tahsin-v3';
+const FILES = ['./', './index.html', './app.js', './config.js', './manifest.json', './icon-192.png', './icon-512.png', './amiri-quran.woff2', './quran.json'];
 const TETAP = ['quran.json', 'amiri-quran.woff2']; // jarang berubah: ambil dari simpanan dulu
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'tahsin-audio').map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
+  // Voice note yang dibagikan ke aplikasi (Bagikan → Tahsin)
+  if (e.request.method === 'POST' && u.pathname.endsWith('/terima-audio')) {
+    e.respondWith((async () => {
+      try {
+        const form = await e.request.formData();
+        const f = form.getAll('audio').find(x => x && x.size);
+        if (f) {
+          const c = await caches.open('tahsin-audio');
+          await c.put('draft-audio', new Response(f, { headers: { 'content-type': f.type || 'audio/ogg', 'x-name': encodeURIComponent(f.name || '') } }));
+        }
+      } catch (err) { }
+      return Response.redirect(new URL('./?shared=1', self.registration.scope).href, 303);
+    })());
+    return;
+  }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   if (TETAP.some(f => u.pathname.endsWith('/' + f))) {
     e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => {

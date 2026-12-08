@@ -1,7 +1,7 @@
 {
   "name": "Tahsin Husnul Adaa",
   "short_name": "Tahsin",
-  "description": "Pencatatan kesalahan bacaan dan nilai murid tahsin Al-Qur'an",
+  "description": "Setoran dan penilaian bacaan tahsin Al-Qur'an Husnul Adaa",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -19,5 +19,28 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "share_target": {
+    "action": "./terima-audio",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "audio",
+          "accept": [
+            "audio/*",
+            ".opus",
+            ".ogg",
+            ".oga",
+            ".m4a",
+            ".mp3",
+            ".aac",
+            ".amr",
+            ".wav"
+          ]
+        }
+      ]
+    }
+  }
 }

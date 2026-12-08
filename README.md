@@ -1,29 +1,65 @@
-# Catatan Tahsin Husnul Adaa – Penilaian Bacaan Al-Qur'an
+# Catatan Tahsin Husnul Adaa – Setoran & Penilaian Bacaan Al-Qur'an
 
-Aplikasi HP untuk ustadz/ustadzah tahsin: pilih halaman yang disetor, ketuk kata yang salah dibaca pada teks Al-Qur'an, tulis/dikte koreksinya, lalu nilai dan hurufnya dihitung otomatis dan laporannya siap dikirim ke grup WhatsApp.
+Aplikasi HP untuk kelas tahsin **Husnul Adaa**:
 
-- **Tidak perlu login, tidak perlu Firebase.** Data tersimpan di HP/laptop yang dipakai.
-- **Bisa offline.** Teks Al-Qur'an (Rasm Utsmani, riwayat Hafs, 6.236 ayat) sudah ada di dalam aplikasi.
-- **Alamat:** `https://latiefbugis-rgb.github.io/husnul-adaa/` (setelah GitHub Pages dinyalakan, lihat di bawah).
+- **Murid** mengirim setoran langsung dari aplikasi: nama, hari & tanggal, bacaan (per halaman Mushaf Madinah, atau surah & ayat), dan **suara bacaan**: direkam langsung seperti voice note, atau dipilih dari file suara yang sudah ada (misal voice note WhatsApp).
+- **Ustadz/ustadzah** mendengarkan setoran di aplikasi, mengetuk kata yang salah pada teks Al-Qur'an, menulis/mendikte koreksinya, dan **merekam koreksi suara**. Nilai & hurufnya dihitung otomatis.
+- **Murid menerima dua informasi:** **koreksi suara** dari guru (bisa diputar ulang, juga lebih lambat) dan **koreksi teks** (daftar kesalahan + teks Al-Qur'an dengan kata yang salah ditandai). Laporan teks juga bisa dikirim ke grup WhatsApp, lengkap dengan link ke hasilnya.
 
-## Memasang di internet (sekali saja)
+Alamat aplikasi: `https://latiefbugis-rgb.github.io/husnul-adaa/`
 
-1. Repo ini perlu **public** agar GitHub Pages gratis bisa dipakai: **Settings → General → Danger Zone → Change visibility → Public**. Isinya hanya kode aplikasi; data murid tidak pernah masuk ke repo.
-2. **Settings → Pages** → *Source: Deploy from a branch*, branch `main`, folder `/ (root)` → **Save**.
-3. Tunggu 1–2 menit, lalu buka `https://latiefbugis-rgb.github.io/husnul-adaa/` di HP dan pasang ke layar utama (Android: Chrome → ⋮ → *Install app*; iPhone: Safari → Bagikan → *Tambah ke Layar Utama*).
+Data (murid, setoran, nilai, audio) disimpan di **Firebase** milik Anda sendiri (paket gratis *Spark*). Aplikasi ini tidak memakai AI.
+
+## Pengaturan awal (sekali saja, ±15 menit, sebaiknya dari laptop)
+
+### 1. Buat proyek Firebase
+1. Buka <https://console.firebase.google.com> → **Create a project / Buat proyek** → beri nama, misal `husnul-adaa` → Google Analytics boleh dimatikan → **Create**.
+2. Di halaman proyek, klik ikon **Web `</>`** → nama aplikasi `tahsin` → **Register app**. Akan muncul `firebaseConfig = { apiKey: ..., authDomain: ..., ... }`. Biarkan halaman ini terbuka (dipakai di langkah 4).
+
+### 2. Nyalakan login
+**Build → Authentication → Get started → Sign-in method**, lalu aktifkan:
+- **Email/Password** (untuk guru),
+- **Google** (opsional, untuk guru),
+- **Anonymous** (untuk murid; murid masuk cukup dengan kode kelas + memilih nama).
+
+Lalu **Authentication → Settings → Authorized domains → Add domain** → `latiefbugis-rgb.github.io`.
+
+### 3. Buat database & pasang aturan keamanan
+1. **Build → Firestore Database → Create database** → lokasi `asia-southeast2 (Jakarta)` → **Start in production mode**.
+2. Buka tab **Rules**, hapus isinya, lalu tempel seluruh isi file [`firestore.rules`](firestore.rules) dari repo ini.
+3. Pada baris `['ganti@gmail.com']`, ganti dengan email ustadz/ustadzah (huruf kecil semua). Lebih dari satu guru: `['a@gmail.com', 'b@gmail.com']`. → **Publish**.
+
+### 4. Isi `config.js` di repo ini
+Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI` dengan nilai dari `firebaseConfig` (langkah 1), dan isi `GURU_EMAILS` dengan email guru yang sama seperti di aturan → **Commit changes**. Nilai `firebaseConfig` memang boleh terlihat publik; keamanannya dijaga oleh aturan di langkah 3.
+
+### 5. Masuk sebagai guru & siapkan kelas
+1. Buka alamat aplikasi → **Saya ustadz/ustadzah** → isi email & password → **Daftar akun baru** (atau *Masuk dengan Google*). Verifikasi email lewat link yang dikirim.
+2. **⚙️ Atur → Kode kelas**: buat kode, misal `adaa2026` → **Simpan kode**.
+3. **👥 Murid → + Tambah murid → Tambah banyak**: tulis semua nama murid, satu per baris.
+4. **⚙️ Atur → Kirim undangan ke grup WhatsApp**: pesan berisi link aplikasi dan kode kelas langsung terbuka di WhatsApp.
+
+Data dari versi sebelumnya (yang tersimpan di HP) bisa dipindahkan lewat **⚙️ Atur → Pindahkan data lama ke Firebase**. Tombol ini muncul di HP yang menyimpan data lama.
 
 ## Alur pakai
 
-1. **Murid & tanggal** – pilih murid (atau *+ Tambah murid baru…*).
-2. **Bacaan yang disetor** – pilih **Per halaman** (nomor halaman Mushaf Madinah 1–604, boleh beberapa halaman sekaligus, maksimal 20) atau **Per surah & ayat**. Kalau satu halaman berisi dua surah (misal setengah halaman Al-Infithar, setengah Al-Muthaffifin), teksnya tampil lengkap dengan judul surah baru, dan laporan mencatat kedua surah. Tombol *Halaman berikutnya* memudahkan setoran berurutan.
-3. **Dengarkan voice note murid di WhatsApp** seperti biasa.
-4. **Tandai kesalahan** – ketuk kata yang salah (boleh beberapa kata sekaligus), ketuk **Catat kesalahan**, pilih jenis dan tingkatnya, lalu tulis koreksinya:
-   - ketuk **frasa siap pakai** (misal *panjangkan 2 harakat*, *ع dari tengah tenggorokan*), dan/atau
-   - **dikte** koreksi Anda: ketuk ikon 🎤 mikrofon di keyboard HP lalu bicara, seperti saat merekam voice note. Hasilnya langsung jadi teks.
-   - **Kutip dari aplikasi Al-Qur'an:** salin kata dari aplikasi Al-Qur'an mana pun, buka *📋 Tempel kutipan*, tempel, ketuk **Cari**. Kata langsung ditemukan dan dipilih; halaman ikut pindah bila perlu.
-   - **Kesalahan umum** (misal tersendat) pakai tombol *+ Kesalahan umum*.
-5. **Catatan / nasihat untuk murid** – ketik, dikte, atau ketuk frasa cepat.
-6. **Simpan penilaian** – muncul laporan rapi yang siap dikirim ke grup lewat **WhatsApp**, **Bagikan**, atau **Salin**. Laporan dikelompokkan per surah dan diakhiri ringkasan *Perlu diperbaiki* serta nilai & hurufnya.
+### Murid
+1. Buka link → **Saya murid** → masukkan **kode kelas** → pilih nama (sekali saja; berikutnya langsung masuk).
+2. **🎙️ Kirim setoran**: tanggal (hari terisi otomatis), bacaan (**Per halaman** atau **Per surah & ayat**), lalu suara:
+   - **🎙️ Rekam suara**: rekam langsung, ketuk **■ Selesai**, dengarkan ulang, lalu kirim; atau
+   - **📂 Pilih file suara**: pilih voice note/rekaman yang sudah ada (mp3, m4a, opus, ogg, aac, amr, wav).
+     Android: di WhatsApp, tekan lama voice note → **Bagikan** → pilih **Tahsin** (bila aplikasi sudah dipasang di layar utama), atau simpan dulu ke HP. iPhone: tekan lama → **Teruskan** → ikon bagikan → **Simpan ke File**.
+3. **🗂️ Setoran saya**: status *Menunggu dinilai* berubah menjadi nilai & huruf. Buka untuk **mendengar koreksi suara guru** dan membaca **koreksi teks** dengan kata yang salah ditandai di teks Al-Qur'an.
+
+### Ustadz/ustadzah
+1. **📥 Setoran**: daftar setoran yang menunggu dinilai → ketuk salah satu.
+2. **📝 Penilaian**: putar **audio bacaan murid** (bisa diperlambat), lalu:
+   - ketuk kata yang salah pada teks Al-Qur'an (boleh beberapa kata) → **Catat kesalahan** → pilih jenis & tingkat → tulis koreksi (frasa siap pakai, ketik, atau dikte lewat 🎤 di keyboard);
+   - kutip dari aplikasi Al-Qur'an lain: **📋 Tempel kutipan** → **Cari**;
+   - **🎙️ Koreksi suara untuk murid**: rekam penjelasan/contoh bacaan yang benar (atau pilih file suara);
+   - tulis catatan/nasihat → **Simpan penilaian**.
+3. Hasil langsung terlihat oleh murid di aplikasi. Laporan teks bisa dikirim ke grup lewat **WhatsApp / Bagikan / Salin**.
+
+Setoran yang masuk lewat WhatsApp tetap bisa dinilai: **📥 Setoran → + Penilaian tanpa setoran**, lalu lampirkan voice note murid bila mau.
 
 Contoh laporan:
 
@@ -32,29 +68,27 @@ Contoh laporan:
 Husnul Adaa
 
 Nama: Fatimah
-Tanggal: 8 Des 2026
+Hari/tanggal: Selasa, 8 Des 2026
 Bacaan: Halaman 49–50 (QS Al-Baqarah 283–286, Ali 'Imran 1–9)
 
-*Catatan kesalahan (3):*
+*Catatan kesalahan (2):*
 _QS Al-Baqarah_
-1. [ayat 286] Makhraj huruf – jali −3
-    لَا
-    ➜ ع dari tengah tenggorokan
-_QS Ali 'Imran_
-2. [ayat 2] Mad (panjang-pendek) – khafi −2
-    ٱللَّهُ لَآ
-    ➜ panjangkan 2 harakat
-_Umum_
-3. Kelancaran – khafi −2
+1. [ayat 283] Makhraj huruf – jali −3
+    تَجِدُواْ
+    ➜ keluarkan dari makhraj yang benar
+2. [ayat 284] Mad (panjang-pendek) – khafi −2
+    تُبۡدُواْ
 
-*Perlu diperbaiki:* Makhraj huruf 1×, Mad (panjang-pendek) 1×, Kelancaran 1×
+*Perlu diperbaiki:* Makhraj huruf 1×, Mad (panjang-pendek) 1×
 
-*Nilai: 93 (A)*
+*Nilai: 95 (A)*
+
+Catatan: Perbanyak latihan.
+
+🎧 Dengarkan koreksi suara & lihat kata yang ditandai: https://latiefbugis-rgb.github.io/husnul-adaa/#s=...
 ```
 
-Aplikasi ini **tidak memakai AI dan tidak mengirim data ke mana pun**; semua tersimpan di HP Anda.
-
-## Aturan nilai (bisa diubah di ⚙️ Pengaturan)
+## Aturan nilai (bisa diubah di ⚙️ Atur)
 
 | | Bawaan |
 |---|---|
@@ -62,8 +96,6 @@ Aplikasi ini **tidak memakai AI dan tidak mengirim data ke mana pun**; semua ter
 | Kesalahan **jali** (berat: makhraj, harakat, huruf tertukar/hilang) | −3 |
 | Kesalahan **khafi** (ringan: mad, ghunnah, dengung, qalqalah, tafkhim, waqaf, kelancaran, dll.) | −2 |
 | Nilai terendah | 0 |
-
-Tingkat jali/khafi terisi otomatis sesuai jenis kesalahan, tapi bisa diganti per kesalahan.
 
 | Huruf | Rentang nilai |
 |---|---|
@@ -73,27 +105,25 @@ Tingkat jali/khafi terisi otomatis sesuai jenis kesalahan, tapi bisa diganti per
 | D | 61–70 |
 | E | 0–60 |
 
-Huruf dan batasnya bisa ditambah/diubah (misal A+, A, B+…).
+## Batas paket gratis Firebase
 
-## Menu lain
+- **Penyimpanan ±1 GB.** Rekaman 1 menit ≈ 0,3–0,5 MB, jadi cukup untuk ±2.000 menit audio. Satu file maksimal 15 MB / 15 menit. Pantau di **⚙️ Atur → Hitung pemakaian**, dan bersihkan dengan **Hapus audio lama** (nilai & koreksi teks tetap tersimpan).
+- **Unduhan ±10 GB/bulan**; setiap kali audio diputar, audio diunduh. Untuk satu kelas biasanya jauh di bawah batas.
+- Bila batas terlampaui, Firebase berhenti sementara hingga hari/bulan berikutnya. Tidak ada tagihan selama memakai paket Spark.
 
-- **👥 Murid** – daftar murid, jumlah setoran, rata-rata nilai, dan riwayat per murid.
-- **🗂️ Riwayat** – semua penilaian; bisa dibuka ulang, diubah, dihapus, dikirim lagi ke WhatsApp, atau diunduh sebagai **rekap Excel (CSV)**.
-- **⚙️ Pengaturan** – nama ustadz & kelas (muncul di laporan; bawaan: *Husnul Adaa*), aturan nilai, dan **cadangan data**.
+## Cadangan
 
-## Penting: cadangan data
-
-Karena data hanya ada di perangkat ini, **unduh cadangan secara berkala** (⚙️ Pengaturan → *Unduh cadangan*) lalu simpan, misalnya kirim ke WhatsApp sendiri atau Google Drive. File yang sama dipakai untuk memindahkan data ke HP baru (*Pulihkan*). Menghapus data browser/riwayat situs akan menghapus data aplikasi.
+**⚙️ Atur → Unduh cadangan data** menyimpan murid, nilai, dan koreksi teks (tanpa audio) sebagai file JSON. **🗂️ Riwayat → Unduh rekap** menghasilkan file untuk Excel.
 
 ## Isi folder
 
 | File | Fungsi |
 |---|---|
-| `index.html` | Tampilan |
-| `app.js` | Cara kerja aplikasi |
-| `quran.json` | Teks Al-Qur'an |
-| `amiri-quran.woff2` | Huruf Arab Al-Qur'an |
-| `sw.js`, `manifest.json`, `icon-*.png` | Supaya bisa dipasang di HP dan jalan offline |
+| `index.html`, `app.js` | Tampilan & cara kerja aplikasi |
+| `config.js` | Pengaturan Firebase & email guru (diisi sendiri) |
+| `firestore.rules` | Aturan keamanan database (ditempel di Firebase Console) |
+| `quran.json`, `amiri-quran.woff2` | Teks & huruf Al-Qur'an |
+| `sw.js`, `manifest.json`, `icon-*.png` | Supaya bisa dipasang di HP dan menerima voice note yang dibagikan (Android) |
 
 ## Sumber
 
