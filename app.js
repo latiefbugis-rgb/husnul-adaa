@@ -518,37 +518,14 @@ function laporanSetoran(r) {
   L.push(`🎧 Rekaman sudah dikirim ke aplikasi. Ustadz/ustadzah: ${BASE_URL}#s=${r.id}`);
   return L.join('\n');
 }
-const EKSTENSI = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/opus': 'opus', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/amr': 'amr' };
-// Tombol "kirim suara + teks": membagikan file rekaman lewat menu Bagikan HP (bisa pilih grup WhatsApp)
-function tombolBagikanFile() {
-  return navigator.canShare ? '<button class="w100" id="shFile" style="margin-top:8px;background:#25d366;color:#04210f" disabled>🎧 Kirim rekaman + teks ke WhatsApp…</button>' : '';
-}
-function bindBagikanFile(teks, ambilBlob, nama) {
-  const b = $('#shFile'); if (!b) return;
-  let file = null;
-  Promise.resolve(ambilBlob()).then(bl => {
-    if (!bl) throw 0;
-    const type = (bl.type || 'audio/mp4').split(';')[0];
-    file = new File([bl], `${nama}.${EKSTENSI[type] || 'm4a'}`, { type });
-    if (!navigator.canShare({ files: [file] })) throw 0;
-    b.disabled = false;
-  }).catch(() => b.remove());
-  b.onclick = () => {
-    if (!file) return;
-    navigator.share({ files: [file], text: teks }).catch(e => { if (e.name !== 'AbortError') toast('Tidak bisa membagikan rekaman. Pakai tombol WhatsApp (teks saja).'); });
-  };
-}
-const ambilBlobAudio = m => m ? muatAudio(m).then(u => fetch(u)).then(r => r.blob()) : null;
-const namaFile = r => `setoran-${(namaDari(r) || 'murid').replace(/[^\w]+/g, '-').toLowerCase()}-${r.tanggal}`;
-function sheetTerkirim(r, blob) {
+function sheetTerkirim(r) {
   const teks = laporanSetoran(r);
   sheet(`<h2>✅ Setoran terkirim</h2>
     <div class="mu">Jazakallahu khairan. Ustadz/ustadzah sudah bisa mendengarkan rekaman Anda di aplikasi. Kalau mau, kabarkan juga ke grup WhatsApp:</div>
     <div class="c" style="background:var(--bg);margin-top:8px"><pre class="rep">${esc(teks)}</pre></div>
-    ${tombolBagikanFile()}${tombolBagikan()}
-    <div class="mu" style="margin-top:6px">Tombol hijau besar mengirim <b>file rekaman beserta teks</b>; pilih WhatsApp lalu grup kelas. Tombol <b>WhatsApp</b> kecil hanya mengirim teks.</div>
+    ${tombolBagikan()}
     <button class="o w100" id="tTutup" style="margin-top:10px">Tutup</button>`);
-  bindBagikan(teks); bindBagikanFile(teks, () => blob, namaFile(r));
+  bindBagikan(teks);
   $('#tTutup').onclick = tutupSheet;
 }
 
@@ -575,14 +552,14 @@ async function lihatSetoran(id) {
     : '<div class="empty">Setoran sudah diterima. Hasil penilaian akan muncul di sini setelah guru menilai.</div>'}
     ${guru ? '' : `<h2 style="margin-top:14px">Kirim ke grup WhatsApp</h2>
       <details><summary class="mu">Lihat teks yang dikirim</summary><div class="c" style="background:var(--bg)"><pre class="rep">${esc(teksMurid)}</pre></div></details>
-      ${r.audioMurid ? tombolBagikanFile() : ''}${tombolBagikan()}`}
+      ${tombolBagikan()}`}
     <div class="r" style="margin-top:10px">
       ${guru ? '<button class="d f0" id="sDel">Hapus</button><button class="o" id="sEdit">' + (dinilai ? 'Ubah nilai' : 'Nilai sekarang') + '</button>' : ''}
       ${!guru && !dinilai && r.uid === ME.uid ? '<button class="d f0" id="sDel">Batalkan setoran</button>' : ''}
       <button class="o" id="sTutup">Tutup</button></div>`);
   isiPemutar($('#sheetIn'));
   if (guru && dinilai) bindBagikan(teks);
-  if (!guru) { bindBagikan(teksMurid); bindBagikanFile(teksMurid, () => ambilBlobAudio(r.audioMurid), namaFile(r)); }
+  if (!guru) bindBagikan(teksMurid);
   $('#sTutup').onclick = tutupSheet;
   if ($('#sEdit')) $('#sEdit').onclick = () => { tutupSheet(); bukaSetoran(id); };
   if ($('#sDel')) $('#sDel').onclick = async () => {
@@ -1277,14 +1254,13 @@ function viewKirim() {
         audioMurid: au, status: 'baru', dibuat: Date.now(),
       };
       await ref.set(data);
-      const blobTerkirim = kirimAudio;
       kirimAudio = null;
       // siapkan setoran berikutnya: lanjut ke halaman setelahnya
       const n = kirim.h2 - kirim.h1;
       Object.assign(kirim, { h1: Math.min(JUMLAH_HAL, kirim.h2 + 1), h2: Math.min(JUMLAH_HAL, kirim.h2 + 1 + n), catatan: '' });
       simpanK();
       keTab('saya');
-      sheetTerkirim(Object.assign({ id: ref.id }, data), blobTerkirim);
+      sheetTerkirim(Object.assign({ id: ref.id }, data));
     } catch (e) { toast('Gagal mengirim: ' + errTeks(e)); b.disabled = false; b.textContent = '📤 Kirim setoran'; }
   };
 }

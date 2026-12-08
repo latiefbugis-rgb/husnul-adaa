@@ -48,7 +48,7 @@ Data dari versi sebelumnya (yang tersimpan di HP) bisa dipindahkan lewat **⚙�
    - **🎙️ Rekam suara**: rekam langsung (bisa **⏸ Jeda** lalu **▶ Lanjut** di tengah rekaman), ketuk **■ Selesai**, dengarkan ulang, lalu kirim; atau
    - **📂 Pilih file suara**: pilih voice note/rekaman yang sudah ada (mp3, m4a, opus, ogg, aac, amr, wav).
      Android: di WhatsApp, tekan lama voice note → **Bagikan** → pilih **Tahsin** (bila aplikasi sudah dipasang di layar utama), atau simpan dulu ke HP. iPhone: tekan lama → **Teruskan** → ikon bagikan → **Simpan ke File**.
-3. Setelah terkirim, murid bisa mengabarkan ke grup WhatsApp: **🎧 Kirim rekaman + teks ke WhatsApp…** (file rekaman beserta keterangan setoran; pilih WhatsApp lalu grup kelas) atau **WhatsApp** (teks saja). Tombol yang sama ada saat membuka setoran di **🗂️ Setoran saya**.
+3. Setelah terkirim, murid bisa mengabarkan ke grup WhatsApp dengan tombol **WhatsApp**: yang terkirim hanya teks laporan setoran (nama, hari/tanggal, bacaan, durasi, pesan), rekamannya tetap di aplikasi. Tombol yang sama ada saat membuka setoran di **🗂️ Setoran saya**.
 4. **🗂️ Setoran saya**: status *Menunggu dinilai* berubah menjadi nilai & huruf. Buka untuk **mendengar koreksi suara guru** dan membaca **koreksi teks** dengan kata yang salah ditandai di teks Al-Qur'an.
 
 ### Ustadz/ustadzah
