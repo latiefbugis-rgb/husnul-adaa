@@ -37,6 +37,7 @@ Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI`
 2. **⚙️ Atur → Kode kelas**: buat kode, misal `adaa2026` → **Simpan kode**.
 3. **👥 Murid → + Tambah murid → Tambah banyak**: tulis semua nama murid, satu per baris.
 4. **⚙️ Atur → Kirim undangan ke grup WhatsApp**: pesan berisi link aplikasi dan kode kelas langsung terbuka di WhatsApp.
+5. (Bila ada) **⚙️ Atur → 👥 Ustadz/ustadzah**: tulis nama & email ustadz/ustadzah lain → **+ Tambah**. Mereka lalu membuka aplikasi → **Saya ustadz/ustadzah** → masuk dengan email itu (*Masuk dengan Google*, atau *Daftar akun baru*) → verifikasi email. Mereka bisa menilai semua setoran; hanya guru utama (email di `config.js`) yang bisa menambah/menghapus ustadz. Nama di daftar ini dipakai sebagai tanda tangan laporan dan tampil sebagai *Dinilai oleh …* pada hasil setoran. Email guru tambahan tersimpan di database, tidak di repo publik.
 
 Data dari versi sebelumnya (yang tersimpan di HP) bisa dipindahkan lewat **⚙️ Atur → Pindahkan data lama ke Firebase**. Tombol ini muncul di HP yang menyimpan data lama.
 
@@ -58,7 +59,7 @@ Di setiap langkah, guru maupun murid bisa mengirim **laporan teks** ke grup What
    - **🎙️ Rekam suara**: rekam langsung (bisa **⏸ Jeda** lalu **▶ Lanjut**), ketuk **■ Selesai**, dengarkan ulang, lalu kirim; atau
    - **📂 Pilih file suara**: pilih voice note/rekaman yang sudah ada (mp3, m4a, opus, ogg, aac, amr, wav).
 3. Setelah terkirim, murid bisa mengabarkan ke grup dengan tombol **WhatsApp** (teks saja).
-4. **🗂️ Setoran saya**: buka setoran yang sudah dinilai untuk **mendengar koreksi suara guru**, membaca **koreksi teks**, dan bila diminta, **mengirim rekaman perbaikan** di bagian *🔁 Rekaman perbaikan*.
+4. **🗂️ Setoran saya**: buka setoran yang sudah dinilai untuk **mendengar koreksi suara guru**, membaca **koreksi teks**, dan bila diminta, **mengirim rekaman perbaikan** di bagian *🔁 Rekaman perbaikan*. Ketuk **📊 Rekap kesalahan saya** untuk melihat jenis kesalahan yang pernah dilakukan, diurutkan dari yang paling sering.
 5. **👂 Simak kelas**: dengarkan bacaan teman sekelas yang **sudah dinilai**, lengkap dengan koreksi teks & suara dari ustadz/ustadzah, untuk belajar dari kesalahan mereka. Bisa disaring per murid, per halaman, dan per jenis kesalahan (misal hanya kesalahan *Mad*). Setoran yang belum dinilai tidak terlihat oleh teman.
 
 ### Ustadz/ustadzah
@@ -69,6 +70,8 @@ Di setiap langkah, guru maupun murid bisa mengirim **laporan teks** ke grup What
    - **🎙️ Koreksi suara untuk murid**: rekam penjelasan/contoh bacaan yang benar (atau pilih file suara);
    - tulis catatan/nasihat, atur **wajib perbaikan** → **Simpan penilaian**.
 3. Hasil langsung terlihat oleh murid. Laporan teks bisa dikirim ke grup lewat **WhatsApp / Bagikan / Salin**.
+
+4. **🗂️ Riwayat → 📊 Rekap kesalahan**: semua kesalahan yang tercatat dikelompokkan per jenis dan **diurutkan dari yang paling sering sampai paling jarang** (jumlah, persen, grafik batang). Ketuk satu jenis untuk melihat daftar kesalahannya (nama, tanggal, ayat, kata, koreksi). Juga ada jumlah jali/khafi, **kata yang paling sering salah**, dan jenis yang belum pernah salah. Bisa dipilih **per murid atau seluruh kelas** dan **per periode** (7 hari, 30 hari, 3 bulan, 1 tahun). **Unduh rekap** memberi tabel Excel: jumlah kesalahan tiap murid per jenis. Rekap per murid juga ada di **👥 Murid → (nama)**.
 
 Setoran yang masuk lewat WhatsApp tetap bisa dinilai: **📥 Setoran → + Penilaian tanpa setoran**, lalu lampirkan voice note murid bila mau.
 

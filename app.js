@@ -65,7 +65,10 @@ let CONF = clone(DEFAULT_CONF), KODE = '';
 let MURID = [], SETORAN = [];
 let unsub = [];
 let pendingKode = null;
+let GURU = { daftar: [] }; // config/guru: daftar ustadz/ustadzah tambahan {email, nama}, dikelola guru utama
 const S = () => CONF;
+const emailUtama = () => (window.GURU_EMAILS || []).map(x => x.toLowerCase());
+const namaSaya = () => ((GURU.daftar || []).find(g => g.email === (ME.email || '').toLowerCase()) || {}).nama || CONF.guru || '';
 const fontQ = () => +localStorage.getItem('tahsin-font') || 28;
 const student = id => MURID.find(s => s.id === id);
 const namaDari = r => (student(r.sid) || {}).nama || r.nama || '(murid dihapus)';
@@ -497,7 +500,8 @@ function laporan(r) {
   }
   if (r.catatan) { L.push(''); L.push(`Catatan: ${r.catatan}`); }
   if (r.id) { L.push(''); L.push(`🎧 ${r.audioGuru ? 'Dengarkan koreksi suara & lihat' : 'Lihat'} kata yang ditandai: ${BASE_URL}#s=${r.id}`); }
-  if (st.guru) { L.push(''); L.push(`— ${st.guru}`); }
+  const ttd = r.penilaiNama || st.guru;
+  if (ttd) { L.push(''); L.push(`— ${ttd}`); }
   return L.join('\n');
 }
 function tombolBagikan() {
@@ -550,7 +554,8 @@ function laporanPerbaikan(r) {
       : '*Hasil: perbaikan perlu diulang 🔁*\nSilakan kirim rekaman perbaikan lagi lewat aplikasi.');
     if (p.catatan) { L.push(''); L.push(`Catatan: ${p.catatan}`); }
     if (p.audioGuru) { L.push(''); L.push(`🎧 Dengarkan koreksi suara: ${BASE_URL}#s=${r.id}`); }
-    if (st.guru) { L.push(''); L.push(`— ${st.guru}`); }
+    const ttd = p.penilaiNama || st.guru;
+    if (ttd) { L.push(''); L.push(`— ${ttd}`); }
   }
   return L.join('\n');
 }
@@ -604,7 +609,7 @@ async function simakPerbaikan(id) {
     $('#pTerima').disabled = $('#pUlang').disabled = true;
     try {
       const ag = gb ? await unggahAudio(gb, r.sid, x => btn.textContent = `Mengunggah ${Math.round(x * 100)}%`) : null;
-      const pList = r.pList.map((x, i) => i === n - 1 ? Object.assign({}, x, { hasil, catatan: $('#pCat').value.trim(), audioGuru: ag, tSimak: Date.now() }) : x);
+      const pList = r.pList.map((x, i) => i === n - 1 ? Object.assign({}, x, { hasil, catatan: $('#pCat').value.trim(), audioGuru: ag, tSimak: Date.now(), penilai: ME.email, penilaiNama: namaSaya() }) : x);
       const pStatus = hasil === 'diterima' ? 'diterima' : 'ulang';
       await fb.db.collection('setoran').doc(id).update({ pStatus, pList });
       sheetLaporan(hasil === 'diterima' ? '✅ Perbaikan diterima' : '🔁 Perbaikan diminta ulang',
@@ -619,6 +624,46 @@ async function simakPerbaikan(id) {
   $('#pTerima').onclick = () => putuskan('diterima');
 }
 
+// ---------- Rekap kesalahan ----------
+const PERIODE = [['', 'Semua waktu'], ['7', '7 hari terakhir'], ['30', '30 hari terakhir'], ['90', '3 bulan terakhir'], ['365', '1 tahun terakhir']];
+const dalamPeriode = (s, hari) => !hari || s.tanggal >= tglDari(Date.now() - (+hari - 1) * 864e5);
+function rekapHtml(list, opsi = {}) {
+  if (!list.length) return '<div class="empty">Belum ada penilaian pada pilihan ini.</div>';
+  const errs = list.flatMap(s => (s.errors || []).map(e => Object.assign({ s }, e)));
+  const per = {};
+  errs.forEach(e => (per[e.kat] = per[e.kat] || []).push(e));
+  const idx = k => KATEGORI.findIndex(x => x.id === k);
+  const urut = Object.entries(per).sort((a, b) => b[1].length - a[1].length || idx(a[0]) - idx(b[0]));
+  const max = urut.length ? urut[0][1].length : 1, j = errs.filter(e => e.bobot === 'j').length;
+  const hitKata = {};
+  errs.forEach(e => { if (!e.ws || !e.ws.length) return; const k = e.ws.join(','); (hitKata[k] = hitKata[k] || { q: e.q || e.ws.map(kata).join(' '), lok: lokasi(e), n: 0 }).n++; });
+  const topKata = Object.values(hitKata).filter(x => x.n > 1).sort((a, b) => b.n - a.n).slice(0, 10);
+  const nol = KATEGORI.filter(k => !per[k.id]).map(k => k.n);
+  return `<div class="stats"><div><b>${list.length}</b><span>setoran dinilai</span></div><div><b>${errs.length}</b><span>kesalahan</span></div><div><b>${(errs.length / list.length).toFixed(1)}</b><span>rata-rata per setoran</span></div></div>
+    <div class="mu" style="margin:6px 0 10px">Jali (berat): <b>${j}</b> · Khafi (ringan): <b>${errs.length - j}</b></div>
+    ${urut.length ? `<div class="mu" style="margin-bottom:4px">Urutan dari yang paling sering. Ketuk untuk melihat rinciannya.</div>` + urut.map(([k, arr], i) => `<details class="rk"><summary>
+        <div class="rk-h"><span><b>${i + 1}.</b> ${esc(katNama(k))}</span><span class="rk-c">${arr.length}× · ${Math.round(arr.length * 100 / errs.length)}%</span></div>
+        <div class="rk-bar"><i style="width:${Math.max(3, arr.length * 100 / max)}%"></i></div></summary>
+        ${[...arr].sort((a, b) => (b.s.tanggal + b.s.dibuat).localeCompare(a.s.tanggal + a.s.dibuat)).slice(0, 50).map(e => `<div class="rk-i" data-s="${e.s.id}">
+          <div class="mu">${opsi.nama ? `<b style="color:var(--tx)">${esc(namaDari(e.s))}</b> · ` : ''}${fmtTgl(e.s.tanggal)} · ${esc(lokasi(e))} · ${e.bobot === 'j' ? 'jali' : 'khafi'}</div>
+          ${e.q ? `<div class="ar" style="font-size:22px">${esc(e.q)}</div>` : ''}${e.catatan ? `<div class="mu">➜ ${esc(e.catatan)}</div>` : ''}</div>`).join('')}
+        ${arr.length > 50 ? '<div class="mu">… dan lainnya</div>' : ''}</details>`).join('') : '<div class="empty">Tidak ada kesalahan tercatat. MasyaAllah 🌟</div>'}
+    ${nol.length && urut.length ? `<div class="mu" style="margin-top:8px">Belum pernah salah: ${nol.map(esc).join(', ')}.</div>` : ''}
+    ${topKata.length ? `<h2 style="margin-top:14px">Kata yang paling sering salah</h2>${topKata.map(x => `<div class="row"><div class="g"><div class="ar" style="font-size:22px">${esc(x.q)}</div><div class="mu">${esc(x.lok)}</div></div><b>${x.n}×</b></div>`).join('')}` : ''}`;
+}
+function bindRekap(root) { root.querySelectorAll('.rk-i[data-s]').forEach(x => x.onclick = () => lihatSetoran(x.dataset.s)); }
+function unduhRekapCsv(ss) {
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const per = {};
+  ss.forEach(s => { const p = per[s.sid] = per[s.sid] || { nama: namaDari(s), n: 0, total: 0, j: 0, kat: {} }; p.n++; (s.errors || []).forEach(e => { p.total++; if (e.bobot === 'j') p.j++; p.kat[e.kat] = (p.kat[e.kat] || 0) + 1; }); });
+  const rows = [['Nama', 'Setoran dinilai', 'Total kesalahan', 'Jali', 'Khafi', ...KATEGORI.map(k => k.n), 'Paling sering']];
+  Object.values(per).sort((a, b) => a.nama.localeCompare(b.nama, 'id')).forEach(p => {
+    const top = Object.entries(p.kat).sort((a, b) => b[1] - a[1])[0];
+    rows.push([p.nama, p.n, p.total, p.j, p.total - p.j, ...KATEGORI.map(k => p.kat[k.id] || 0), top ? katNama(top[0]) : '']);
+  });
+  unduh('\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n'), `rekap-kesalahan-${today()}.csv`, 'text/csv;charset=utf-8');
+}
+
 // ---------- Hasil setoran (dilihat murid & guru) ----------
 async function lihatSetoran(id) {
   const r = SETORAN.find(s => s.id === id) || (KELAS || []).find(s => s.id === id);
@@ -630,6 +675,7 @@ async function lihatSetoran(id) {
   sheet(`<div class="r" style="align-items:center;margin-bottom:4px"><h2 style="margin:0">${esc(namaDari(r))}</h2>
       <div class="f0" style="display:flex;align-items:center;gap:8px">${dinilai ? `<b style="font-size:24px">${r.nilai}</b><span class="grade">${esc(r.huruf)}</span>` : '<span class="pill">Menunggu dinilai</span>'}</div></div>
     <div class="mu">${fmtHariTgl(r.tanggal)} · ${esc(bacaanLabel(r))}</div>
+    ${dinilai && r.penilaiNama ? `<div class="mu">Dinilai oleh ${esc(r.penilaiNama)}</div>` : ''}
     ${r.catatanMurid ? `<div class="mu" style="margin-top:4px">Pesan murid: ${esc(r.catatanMurid)}</div>` : ''}
     ${pemutarHtml(r.audioMurid, '🎧 Bacaan murid')}
     ${dinilai ? `${pemutarHtml(r.audioGuru, '🎙️ Koreksi suara dari guru')}
@@ -732,12 +778,13 @@ const dalamBacaan = (s, a) => draft && segmen(draft).some(x => x.s === s && a >=
 window.addEventListener('beforeunload', e => { if (audioBaru.murid || audioBaru.guru || kirimAudio) { e.preventDefault(); e.returnValue = ''; } });
 
 function mulaiGuru(u) {
-  ROLE = 'guru'; ME = { uid: u.uid, email: u.email };
-  const judul = () => $('#sub').textContent = `${S().kelas || 'Husnul Adaa'} · Guru: ${u.email}`;
+  ROLE = 'guru'; ME = { uid: u.uid, email: (u.email || '').toLowerCase(), admin: emailUtama().includes((u.email || '').toLowerCase()) };
+  const judul = () => $('#sub').textContent = `${S().kelas || 'Husnul Adaa'} · ${namaSaya() || u.email}`;
   judul();
   muatDraft();
   const db = fb.db, gagal = e => toast(errTeks(e));
   unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = Object.assign(clone(DEFAULT_CONF), d.exists ? d.data() : {}); judul(); }, gagal));
+  unsub.push(db.collection('config').doc('guru').onSnapshot(d => { GURU = d.exists ? d.data() : { daftar: [] }; judul(); if (tab === 'atur') viewAtur(); }, gagal));
   unsub.push(db.collection('config').doc('rahasia').onSnapshot(d => { KODE = d.exists ? d.data().kode || '' : ''; if (tab === 'masuk') viewMasuk(); }, gagal));
   unsub.push(db.collection('murid').onSnapshot(s => { MURID = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan(); }, gagal));
   unsub.push(db.collection('setoran').orderBy('dibuat', 'desc').limit(500).onSnapshot(s => {
@@ -1059,6 +1106,7 @@ async function simpanPenilaian() {
       errors: draft.errors, catatan: (draft.catatan || '').trim(), nilai: n, huruf: huruf(n), maks: +S().max || 100,
       audioMurid: draft.audioMurid || null, audioGuru: draft.audioGuru || null, status: 'dinilai', dinilai: Date.now(),
       pStatus: wajibDraft() ? ((asalP && asalP.pStatus) || 'menunggu') : null,
+      penilai: ME.email, penilaiNama: namaSaya(),
     };
     let id = draft.setoranId;
     if (id) await fb.db.collection('setoran').doc(id).update(rec);
@@ -1132,6 +1180,7 @@ async function detailMurid(id) {
   sheet(`<div class="r" style="align-items:center"><h2 style="margin:0">${esc(m.nama)}</h2>${t.avg != null ? `<div class="f0 mu">rata-rata <b style="color:var(--tx);font-size:18px">${t.avg}</b></div>` : ''}</div>
     ${m.kelompok ? `<div class="mu">${esc(m.kelompok)}</div>` : ''}${menunggu ? `<div class="mu">${menunggu} setoran menunggu dinilai</div>` : ''}
     <div style="margin-top:8px">${t.ss.length ? t.ss.map(s => `<div class="row" data-s="${s.id}" style="cursor:pointer"><div class="g"><b>${esc(bacaanSingkat(s))}</b><div class="mu">${fmtHariTgl(s.tanggal)} · ${(s.errors || []).length} kesalahan${s.audioGuru ? ' · 🎙️' : ''}${s.pStatus ? ' · ' + P_LABEL[s.pStatus] : ''}</div></div><b>${s.nilai}</b><span class="grade">${esc(s.huruf)}</span></div>`).join('') : '<div class="empty">Belum ada penilaian.</div>'}</div>
+    ${t.ss.length ? `<details style="margin-top:10px"><summary><b>📊 Rekap kesalahan ${esc(m.nama)}</b></summary><div id="mRekap" style="margin-top:6px">${rekapHtml(t.ss)}</div></details>` : ''}
     <div class="r" style="margin-top:12px"><button class="d f0" id="mDel">Hapus</button><button class="o" id="mEdit">Ubah data</button><button id="mNilai">Nilai sekarang</button></div>
     <button class="o w100" style="margin-top:8px" id="mTutup">Tutup</button>`);
   document.querySelectorAll('#sheetIn [data-s]').forEach(r => r.onclick = () => lihatSetoran(r.dataset.s));
@@ -1154,20 +1203,28 @@ async function detailMurid(id) {
 }
 
 // ----- Riwayat -----
-let filterMurid = '';
+let filterMurid = '', modeRiwayat = 'daftar', periodeRiwayat = '';
 async function viewRiwayat() {
   try { await quran(); } catch (e) { }
   if (tab !== 'riwayat') return;
-  const ss = SETORAN.filter(s => sudahDinilai(s) && (!filterMurid || s.sid === filterMurid)).sort((a, b) => (b.tanggal + b.dibuat).localeCompare(a.tanggal + a.dibuat));
-  $('#app').innerHTML = `<div class="c"><h2>Riwayat penilaian</h2>
-    <select id="rM">${optMurid(filterMurid, 'Semua murid')}</select>
-    <button class="o w100" id="rCsv" style="margin-top:8px">⬇️ Unduh rekap (Excel/CSV)</button></div>
-    <div class="c" id="rList">${ss.length ? ss.map(s => `<div class="row" data-s="${s.id}" style="cursor:pointer">
+  const ss = SETORAN.filter(s => sudahDinilai(s) && (!filterMurid || s.sid === filterMurid) && dalamPeriode(s, periodeRiwayat))
+    .sort((a, b) => (b.tanggal + b.dibuat).localeCompare(a.tanggal + a.dibuat));
+  const rekap = modeRiwayat === 'rekap';
+  $('#app').innerHTML = `<div class="c">
+    <div class="seg" id="rMode"><button data-m="daftar" class="${rekap ? '' : 'on'}">🗂️ Daftar penilaian</button><button data-m="rekap" class="${rekap ? 'on' : ''}">📊 Rekap kesalahan</button></div>
+    <div class="r" style="margin-top:8px"><div><select id="rM">${optMurid(filterMurid, 'Semua murid')}</select></div>
+      <div><select id="rP">${PERIODE.map(([v, n]) => `<option value="${v}"${v === periodeRiwayat ? ' selected' : ''}>${n}</option>`).join('')}</select></div></div>
+    <button class="o w100" id="rCsv" style="margin-top:8px">⬇️ ${rekap ? 'Unduh rekap kesalahan per murid (Excel/CSV)' : 'Unduh daftar penilaian (Excel/CSV)'}</button></div>
+    <div class="c" id="rList">${rekap ? `<h2>📊 Rekap kesalahan ${filterMurid ? esc((student(filterMurid) || {}).nama || '') : 'seluruh kelas'}</h2>` + rekapHtml(ss, { nama: !filterMurid })
+      : ss.length ? ss.map(s => `<div class="row" data-s="${s.id}" style="cursor:pointer">
       <div class="g"><b>${esc(namaDari(s))}</b><div class="mu">${fmtHariTgl(s.tanggal)} · ${esc(bacaanSingkat(s))} · ${(s.errors || []).length} kesalahan${s.audioGuru ? ' · 🎙️' : ''}${s.pStatus ? ' · ' + P_LABEL[s.pStatus] : ''}</div></div>
       <b style="font-size:18px">${s.nilai}</b><span class="grade">${esc(s.huruf)}</span></div>`).join('') : '<div class="empty">Belum ada penilaian tersimpan.</div>'}</div>`;
+  document.querySelectorAll('#rMode button').forEach(b => b.onclick = () => { modeRiwayat = b.dataset.m; viewRiwayat(); });
   $('#rM').onchange = e => { filterMurid = e.target.value; viewRiwayat(); };
-  document.querySelectorAll('[data-s]').forEach(r => r.onclick = () => lihatSetoran(r.dataset.s));
-  $('#rCsv').onclick = () => unduhCsv(ss);
+  $('#rP').onchange = e => { periodeRiwayat = e.target.value; viewRiwayat(); };
+  document.querySelectorAll('#rList .row[data-s]').forEach(r => r.onclick = () => lihatSetoran(r.dataset.s));
+  bindRekap($('#rList'));
+  $('#rCsv').onclick = () => rekap ? unduhRekapCsv(ss) : unduhCsv(ss);
 }
 function unduhCsv(ss) {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
@@ -1194,8 +1251,12 @@ function viewAtur() {
     <div class="mu">Murid memasukkan kode ini sekali saat pertama membuka aplikasi. Ganti kode bila bocor; murid lalu perlu memasukkan kode baru.</div>
     <div class="r" style="margin-top:6px"><div><input id="aKode" value="${esc(KODE)}" placeholder="misal: adaa2026" autocomplete="off" autocapitalize="none"></div><button class="f0" id="aKodeOk">Simpan kode</button></div>
     <button class="o w100" id="aUndang" style="margin-top:8px" ${KODE ? '' : 'disabled'}>📣 Kirim undangan ke grup WhatsApp</button></div>
-  <div class="c"><h2>Identitas</h2>
-    <label>Nama ustadz/ustadzah (muncul di laporan)</label><input id="aGuru" value="${esc(st.guru)}" placeholder="misal: Ust. Ahmad">
+  <div class="c"><h2>👥 Ustadz/ustadzah</h2>
+    <div class="mu">${ME.admin ? 'Tambahkan ustadz/ustadzah lain agar bisa ikut menilai. Mereka masuk lewat <b>Saya ustadz/ustadzah</b> dengan email yang didaftarkan di sini (Masuk dengan Google, atau Daftar akun baru dengan email itu). Nama muncul sebagai tanda tangan di laporan.' : 'Daftar ustadz/ustadzah dikelola oleh guru utama.'}</div>
+    <div id="gList" style="margin-top:6px"></div>
+    ${ME.admin ? `<div class="r" style="margin-top:8px"><div><input id="gNama" placeholder="nama, misal: Ust. Ahmad"></div><div><input id="gEmail" type="email" autocapitalize="none" placeholder="email"></div></div>
+    <button class="o w100" id="gAdd" style="margin-top:6px">+ Tambah ustadz/ustadzah</button>` : ''}</div>
+  <div class="c"><h2>Identitas kelas</h2>
     <label>Nama kelas / kelompok (muncul di laporan)</label><input id="aKelas" value="${esc(st.kelas)}" placeholder="misal: Husnul Adaa"></div>
   <div class="c"><h2>Aturan nilai</h2>
     <div class="r"><div><label>Nilai awal</label><input type="number" inputmode="numeric" id="aMax" value="${st.max}"></div>
@@ -1242,7 +1303,7 @@ function viewAtur() {
     const g = gInfo();
     if (!g.length) { toast('Isi minimal satu huruf nilai'); return; }
     const baru = {
-      guru: $('#aGuru').value.trim(), kelas: $('#aKelas').value.trim(),
+      guru: st.guru || '', kelas: $('#aKelas').value.trim(),
       max: Math.max(1, +$('#aMax').value || 100), jali: Math.max(0, +$('#aJali').value || 0), khafi: Math.max(0, +$('#aKhafi').value || 0), grades: g,
     };
     try { await fb.db.collection('config').doc('umum').set(baru); CONF = Object.assign(clone(DEFAULT_CONF), baru); toast('Pengaturan disimpan'); } catch (e) { toast(errTeks(e)); }
@@ -1292,6 +1353,36 @@ function viewAtur() {
     } catch (e) { toast(errTeks(e)); b.disabled = false; b.textContent = '⬆️ Pindahkan data lama ke Firebase'; }
   };
   $('#aKeluar').onclick = keluar;
+  gambarGuru();
+}
+// Daftar ustadz/ustadzah: guru utama (config.js) + guru tambahan (config/guru)
+function gambarGuru() {
+  const el = $('#gList'); if (!el) return;
+  const daftar = GURU.daftar || [];
+  const utama = emailUtama().map(e => ({ email: e, nama: (daftar.find(g => g.email === e) || {}).nama || CONF.guru || '', utama: true }));
+  const semua = [...utama, ...daftar.filter(g => !emailUtama().includes(g.email))];
+  el.innerHTML = semua.map((g, i) => `<div class="row"><div class="g">
+      ${ME.admin ? `<input class="gN" data-e="${esc(g.email)}" value="${esc(g.nama)}" placeholder="nama untuk tanda tangan laporan">` : `<b>${esc(g.nama || '(tanpa nama)')}</b>`}
+      <div class="mu">${esc(g.email)}${g.utama ? ' · guru utama' : ''}${g.email === ME.email ? ' · Anda' : ''}</div></div>
+      ${ME.admin && !g.utama ? `<button class="o sm f0" data-hapus="${esc(g.email)}">Hapus</button>` : ''}</div>`).join('')
+    + (ME.admin ? '<button class="w100" id="gSimpan" style="margin-top:6px">Simpan nama</button>' : '');
+  if (!ME.admin) return;
+  const simpan = async daftarBaru => {
+    try { await fb.db.collection('config').doc('guru').set({ daftar: daftarBaru, emails: daftarBaru.map(g => g.email) }); toast('Daftar ustadz/ustadzah disimpan'); }
+    catch (e) { toast(errTeks(e)); }
+  };
+  const ambil = () => [...el.querySelectorAll('.gN')].map(i => ({ email: i.dataset.e, nama: i.value.trim() }));
+  $('#gSimpan').onclick = () => simpan(ambil());
+  el.querySelectorAll('[data-hapus]').forEach(b => b.onclick = () => {
+    if (!confirm(`Hapus ${b.dataset.hapus} dari daftar ustadz/ustadzah? Ia tidak bisa menilai lagi.`)) return;
+    simpan(ambil().filter(g => g.email !== b.dataset.hapus));
+  });
+  $('#gAdd').onclick = () => {
+    const nama = $('#gNama').value.trim(), email = $('#gEmail').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Email belum benar'); return; }
+    if (ambil().some(g => g.email === email)) { toast('Email ini sudah terdaftar'); return; }
+    simpan([...ambil(), { email, nama }]);
+  };
 }
 
 // =================================================================
@@ -1448,7 +1539,8 @@ async function viewSaya() {
   if (tab !== 'saya') return;
   const ss = [...SETORAN].sort((a, b) => b.dibuat - a.dibuat);
   const dinilai = ss.filter(sudahDinilai), avg = dinilai.length ? Math.round(dinilai.reduce((a, s) => a + s.nilai, 0) / dinilai.length * 10) / 10 : null;
-  $('#app').innerHTML = `<div class="c"><h2>Setoran saya</h2>${avg != null ? `<div class="mu">${dinilai.length} setoran dinilai · rata-rata ${avg} (${esc(huruf(avg))})</div>` : ''}</div>
+  $('#app').innerHTML = `<div class="c"><h2>Setoran saya</h2>${avg != null ? `<div class="mu">${dinilai.length} setoran dinilai · rata-rata ${avg} (${esc(huruf(avg))})</div>` : ''}
+      ${dinilai.length ? `<details style="margin-top:8px"><summary><b>📊 Rekap kesalahan saya</b> <span class="mu">(dari yang paling sering)</span></summary><div id="sRekap" style="margin-top:6px">${rekapHtml(dinilai)}</div></details>` : ''}</div>
     <div class="c">${ss.length ? ss.map(s => `<div class="row" data-s="${s.id}" style="cursor:pointer">
       <div class="g"><b>${esc(bacaanSingkat(s))}</b><div class="mu">${fmtHariTgl(s.tanggal)}${sudahDinilai(s) ? ` · ${(s.errors || []).length} koreksi${s.audioGuru ? ' · 🎙️ ada koreksi suara' : ''}` : ''}</div></div>
       ${sudahDinilai(s) ? `<b style="font-size:18px">${s.nilai}</b><span class="grade">${esc(s.huruf)}</span>` : '<span class="pill">Menunggu dinilai</span>'}</div>
@@ -1557,12 +1649,12 @@ function viewLoginGuru() {
   };
   $('#bk').onclick = viewLanding;
 }
-function cekGuru(u) {
-  const daftar = (window.GURU_EMAILS || []).map(x => x.toLowerCase());
-  if (!daftar.includes((u.email || '').toLowerCase())) {
-    say(`<h2>Bukan akun guru</h2><div class="mu">${esc(u.email)} tidak terdaftar sebagai guru. Murid silakan masuk lewat <b>Saya murid</b> dengan kode kelas.</div><button class="w100" id="x" style="margin-top:10px">Keluar</button>`);
-    $('#x').onclick = keluar; return;
-  }
+async function cekGuru(u) {
+  const email = (u.email || '').toLowerCase();
+  const bukan = () => {
+    say(`<h2>Bukan akun guru</h2><div class="mu">${esc(u.email)} tidak terdaftar sebagai ustadz/ustadzah. Minta guru utama menambahkan email ini di ⚙️ Atur → Ustadz/ustadzah. Murid silakan masuk lewat <b>Saya murid</b> dengan kode kelas.</div><button class="w100" id="x" style="margin-top:10px">Keluar</button>`);
+    $('#x').onclick = keluar;
+  };
   if (!u.emailVerified) {
     say(`<h2>Verifikasi email</h2><div class="mu">Kami perlu memastikan email ${esc(u.email)} milik Anda. Ketuk <b>Kirim email verifikasi</b>, buka link di email (cek juga Spam), lalu ketuk <b>Sudah verifikasi</b>.</div>
       <div id="vMsg" class="mu" style="margin-top:6px"></div>
@@ -1570,10 +1662,16 @@ function cekGuru(u) {
       <button class="o w100" id="vSudah" style="margin-top:8px">Sudah verifikasi</button>
       <button class="o w100" id="vKeluar" style="margin-top:8px">Keluar</button>`);
     $('#vKirim').onclick = () => u.sendEmailVerification().then(() => $('#vMsg').textContent = 'Email verifikasi terkirim.').catch(e => $('#vMsg').textContent = authErr(e));
-    $('#vSudah').onclick = () => u.reload().then(() => { const cu = fb.auth.currentUser; if (cu.emailVerified) cu.getIdToken(true).then(() => mulaiGuru(cu)); else $('#vMsg').textContent = 'Belum terverifikasi. Buka link di email dulu.'; });
+    $('#vSudah').onclick = () => u.reload().then(() => { const cu = fb.auth.currentUser; if (cu.emailVerified) cu.getIdToken(true).then(() => cekGuru(cu)); else $('#vMsg').textContent = 'Belum terverifikasi. Buka link di email dulu.'; });
     $('#vKeluar').onclick = keluar; return;
   }
-  mulaiGuru(u);
+  if (emailUtama().includes(email)) return mulaiGuru(u);
+  say('Memeriksa akun…');
+  try {
+    const d = await fb.db.collection('config').doc('guru').get();
+    if (d.exists && (d.data().emails || []).includes(email)) return mulaiGuru(u);
+  } catch (e) { }
+  bukan();
 }
 function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; }
 function keluar() {

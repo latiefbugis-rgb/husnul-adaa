@@ -1,13 +1,24 @@
 rules_version = '2';
 // Aturan keamanan Firestore untuk aplikasi Tahsin Husnul Adaa.
-// Email ustadz/ustadzah ada di fungsi isGuru() (huruf kecil), sama seperti di config.js.
+// Email guru utama ada di fungsi isAdmin() (huruf kecil), sama seperti di config.js.
+// Ustadz/ustadzah lain ditambahkan guru utama dari aplikasi (⚙️ Atur), tersimpan di config/guru.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isGuru() {
+    function emailSaya() { return request.auth.token.get('email', '').lower(); }
+    // Guru utama: boleh mengelola daftar ustadz/ustadzah
+    function isAdmin() {
       return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['thahirlatief92@gmail.com'];
+        && request.auth.token.get('email_verified', false) == true
+        && emailSaya() in ['thahirlatief92@gmail.com'];
+    }
+    // Guru: guru utama, atau email yang didaftarkan guru utama di config/guru
+    function isGuru() {
+      return isAdmin()
+        || (request.auth != null
+          && request.auth.token.get('email_verified', false) == true
+          && emailSaya() != ''
+          && emailSaya() in get(/databases/$(database)/documents/config/guru).data.get('emails', []));
     }
     function kodeKelas() {
       return get(/databases/$(database)/documents/config/rahasia).data.kode;
@@ -34,6 +45,10 @@ service cloud.firestore {
     match /config/umum {
       allow read: if isGuru() || isMurid();
       allow write: if isGuru();
+    }
+    match /config/guru {
+      allow read: if isGuru();
+      allow write: if isAdmin();
     }
     match /config/rahasia {
       allow read, write: if isGuru();
