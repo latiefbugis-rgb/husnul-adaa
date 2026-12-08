@@ -189,7 +189,7 @@ function cariKutipan(teks) {
 // ---------- Tampilan umum ----------
 function toast(m) {
   const t = $('#toast span'); t.textContent = m; t.style.display = 'inline-block';
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3000);
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', Math.max(3000, m.length * 55));
 }
 function sheet(html) { $('#sheetIn').innerHTML = html; $('#sheet').style.display = 'flex'; $('#sheetIn').scrollTop = 0; }
 function tutupSheet() { $('#sheet').style.display = 'none'; $('#sheetIn').innerHTML = ''; }
@@ -689,7 +689,11 @@ async function lihatSetoran(id) {
 function bukaDariLink() {
   const m = location.hash.match(/s=([\w-]+)/);
   if (!m) return;
-  const tunggu = (n) => { if (SETORAN.find(s => s.id === m[1])) { history.replaceState(null, '', location.pathname); lihatSetoran(m[1]); } else if (n < 20) setTimeout(() => tunggu(n + 1), 500); };
+  const tunggu = (n) => {
+    if (SETORAN.find(s => s.id === m[1])) { history.replaceState(null, '', location.pathname); lihatSetoran(m[1]); }
+    else if (n < 16) setTimeout(() => tunggu(n + 1), 500);
+    else { history.replaceState(null, '', location.pathname); toast('Setoran dari link ini milik murid lain. Hanya murid yang bersangkutan dan ustadz/ustadzah yang bisa membukanya.'); }
+  };
   tunggu(0);
 }
 
