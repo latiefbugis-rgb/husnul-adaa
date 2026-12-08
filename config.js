@@ -5,12 +5,12 @@
 
 // 1) Salin dari Firebase Console > Project settings > Your apps > firebaseConfig
 window.FIREBASE_CONFIG = {
-  apiKey: "GANTI",
-  authDomain: "GANTI.firebaseapp.com",
-  projectId: "GANTI",
-  storageBucket: "GANTI.firebasestorage.app",
-  messagingSenderId: "GANTI",
-  appId: "GANTI"
+  apiKey: "AIzaSyCf2UIm7a4C8kLZRiNYMrR2cIMx_6kK4mU",
+  authDomain: "husnul-adaa.firebaseapp.com",
+  projectId: "husnul-adaa",
+  storageBucket: "husnul-adaa.firebasestorage.app",
+  messagingSenderId: "39666918682",
+  appId: "1:39666918682:web:44788693c47f41092a38a3"
 };
 
 // 2) Email ustadz/ustadzah (boleh lebih dari satu). Hanya email ini yang bisa menilai.
