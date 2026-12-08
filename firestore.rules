@@ -57,7 +57,13 @@ service cloud.firestore {
         && request.resource.data.sumber == 'murid'
         && !('errors' in request.resource.data)
         && !('nilai' in request.resource.data));
-      allow update: if isGuru();
+      // Murid hanya boleh menambah satu rekaman perbaikan ketika diminta (status menunggu/ulang)
+      allow update: if isGuru() || (isMurid()
+        && resource.data.sid == sidSaya()
+        && resource.data.get('pStatus', null) in ['menunggu', 'ulang']
+        && request.resource.data.pStatus == 'masuk'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pStatus', 'pList'])
+        && request.resource.data.pList.size() == resource.data.get('pList', []).size() + 1);
       allow delete: if isGuru() || (isMurid() && resource.data.uid == request.auth.uid && resource.data.status == 'baru');
     }
 

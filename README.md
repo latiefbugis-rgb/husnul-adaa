@@ -42,23 +42,32 @@ Data dari versi sebelumnya (yang tersimpan di HP) bisa dipindahkan lewat **⚙�
 
 ## Alur pakai
 
+### Alur setoran
+
+1. **Murid setor**: kirim rekaman halaman/surah yang dibaca.
+2. **Guru menilai**: tandai kesalahan, koreksi teks & suara, lalu simpan. Centang **Murid wajib mengirim rekaman perbaikan** (otomatis tercentang bila ada kesalahan).
+3. **Murid mengirim rekaman perbaikan**: membaca ulang bagian yang dikoreksi. Selama perbaikan belum diterima, menu *Kirim setoran* terkunci (murid belum bisa menyetor halaman baru).
+4. **Guru menyimak perbaikan** (📥 Setoran → *Perbaikan menunggu disimak*): beri catatan/koreksi suara bila perlu, lalu **✅ Terima** atau **🔁 Minta ulang** (murid mengirim perbaikan lagi).
+5. Setelah perbaikan diterima, murid **menyetor halaman berikutnya**.
+
+Di setiap langkah, guru maupun murid bisa mengirim **laporan teks** ke grup WhatsApp (tanpa rekaman).
+
 ### Murid
 1. Buka link → **Saya murid** → masukkan **kode kelas** → pilih nama (sekali saja; berikutnya langsung masuk).
 2. **🎙️ Kirim setoran**: tanggal (hari terisi otomatis), bacaan (**Per halaman** atau **Per surah & ayat**), lalu suara:
-   - **🎙️ Rekam suara**: rekam langsung (bisa **⏸ Jeda** lalu **▶ Lanjut** di tengah rekaman), ketuk **■ Selesai**, dengarkan ulang, lalu kirim; atau
+   - **🎙️ Rekam suara**: rekam langsung (bisa **⏸ Jeda** lalu **▶ Lanjut**), ketuk **■ Selesai**, dengarkan ulang, lalu kirim; atau
    - **📂 Pilih file suara**: pilih voice note/rekaman yang sudah ada (mp3, m4a, opus, ogg, aac, amr, wav).
-     Android: di WhatsApp, tekan lama voice note → **Bagikan** → pilih **Tahsin** (bila aplikasi sudah dipasang di layar utama), atau simpan dulu ke HP. iPhone: tekan lama → **Teruskan** → ikon bagikan → **Simpan ke File**.
-3. Setelah terkirim, murid bisa mengabarkan ke grup WhatsApp dengan tombol **WhatsApp**: yang terkirim hanya teks laporan setoran (nama, hari/tanggal, bacaan, durasi, pesan), rekamannya tetap di aplikasi. Tombol yang sama ada saat membuka setoran di **🗂️ Setoran saya**.
-4. **🗂️ Setoran saya**: status *Menunggu dinilai* berubah menjadi nilai & huruf. Buka untuk **mendengar koreksi suara guru** dan membaca **koreksi teks** dengan kata yang salah ditandai di teks Al-Qur'an.
+3. Setelah terkirim, murid bisa mengabarkan ke grup dengan tombol **WhatsApp** (teks saja).
+4. **🗂️ Setoran saya**: buka setoran yang sudah dinilai untuk **mendengar koreksi suara guru**, membaca **koreksi teks**, dan bila diminta, **mengirim rekaman perbaikan** di bagian *🔁 Rekaman perbaikan*.
 
 ### Ustadz/ustadzah
-1. **📥 Setoran**: daftar setoran yang menunggu dinilai → ketuk salah satu.
+1. **📥 Setoran**: *Perbaikan menunggu disimak* dan *Setoran menunggu dinilai*.
 2. **📝 Penilaian**: putar **audio bacaan murid** (bisa diperlambat), lalu:
    - ketuk kata yang salah pada teks Al-Qur'an (boleh beberapa kata) → **Catat kesalahan** → pilih jenis & tingkat → tulis koreksi (frasa siap pakai, ketik, atau dikte lewat 🎤 di keyboard);
    - kutip dari aplikasi Al-Qur'an lain: **📋 Tempel kutipan** → **Cari**;
    - **🎙️ Koreksi suara untuk murid**: rekam penjelasan/contoh bacaan yang benar (atau pilih file suara);
-   - tulis catatan/nasihat → **Simpan penilaian**.
-3. Hasil langsung terlihat oleh murid di aplikasi. Laporan teks bisa dikirim ke grup lewat **WhatsApp / Bagikan / Salin**.
+   - tulis catatan/nasihat, atur **wajib perbaikan** → **Simpan penilaian**.
+3. Hasil langsung terlihat oleh murid. Laporan teks bisa dikirim ke grup lewat **WhatsApp / Bagikan / Salin**.
 
 Setoran yang masuk lewat WhatsApp tetap bisa dinilai: **📥 Setoran → + Penilaian tanpa setoran**, lalu lampirkan voice note murid bila mau.
 

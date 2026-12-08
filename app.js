@@ -77,6 +77,13 @@ function huruf(n) {
   return g.length ? g[g.length - 1].h : '-';
 }
 const sudahDinilai = r => r.status === 'dinilai';
+// Perbaikan: setelah dinilai, murid (bila diwajibkan) mengirim rekaman perbaikan; guru menyimak lalu menerima atau meminta ulang.
+// pStatus: 'menunggu' (wajib, belum dikirim) | 'masuk' (sudah dikirim, belum disimak) | 'ulang' (diminta ulang) | 'diterima'
+const P_LABEL = { menunggu: 'Wajib kirim perbaikan', ulang: 'Perbaikan diulang', masuk: 'Perbaikan sedang disimak', diterima: 'Perbaikan diterima' };
+const perluPerbaikan = r => r.pStatus === 'menunggu' || r.pStatus === 'ulang';
+const pillPerbaikan = r => r.pStatus ? `<span class="pill${r.pStatus === 'diterima' ? ' ok' : ''}">${P_LABEL[r.pStatus]}</span>` : '';
+const audioIds = s => [s.audioMurid, s.audioGuru, ...(s.pList || []).flatMap(p => [p.audio, p.audioGuru])].filter(Boolean).map(a => a.id);
+const tglDari = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
 // ---------- Teks Al-Qur'an, halaman & surah ----------
 let Q = null, CUM = null; // CUM[s] = jumlah ayat sebelum surah s
@@ -219,7 +226,8 @@ function keTab(t) {
   window.scrollTo(0, 0);
 }
 function segarkan() { // data dari server berubah: gambar ulang tab daftar (bukan formulir)
-  const nb = $('[data-nb="masuk"]'); if (nb) { const n = SETORAN.filter(r => !sudahDinilai(r)).length; nb.textContent = n ? ` (${n})` : ''; }
+  const nb = $('[data-nb="masuk"]'); if (nb) { const n = SETORAN.filter(r => !sudahDinilai(r) || r.pStatus === 'masuk').length; nb.textContent = n ? ` (${n})` : ''; }
+  if (tab === 'kirim' && kunciKirim() !== kunciTerakhir) viewKirim();
   if (['masuk', 'murid', 'riwayat', 'saya'].includes(tab)) TABS.find(x => x.id === tab).f(true);
   if (tab === 'nilai') renderScore();
 }
@@ -480,6 +488,11 @@ function laporan(r) {
   } else L.push('Tidak ada kesalahan. MasyaAllah, barakallahu fiik! 🌟');
   L.push('');
   L.push(`*Nilai: ${r.nilai} (${r.huruf})*`);
+  if (r.pStatus) {
+    L.push('');
+    L.push(r.pStatus === 'diterima' ? 'Perbaikan: diterima ✅' : r.pStatus === 'masuk' ? 'Perbaikan: sudah dikirim, sedang disimak.'
+      : '*Wajib mengirim rekaman perbaikan* lewat aplikasi sebelum setoran halaman berikutnya.');
+  }
   if (r.catatan) { L.push(''); L.push(`Catatan: ${r.catatan}`); }
   if (r.id) { L.push(''); L.push(`🎧 ${r.audioGuru ? 'Dengarkan koreksi suara & lihat' : 'Lihat'} kata yang ditandai: ${BASE_URL}#s=${r.id}`); }
   if (st.guru) { L.push(''); L.push(`— ${st.guru}`); }
@@ -518,15 +531,90 @@ function laporanSetoran(r) {
   L.push(`🎧 Rekaman sudah dikirim ke aplikasi. Ustadz/ustadzah: ${BASE_URL}#s=${r.id}`);
   return L.join('\n');
 }
-function sheetTerkirim(r) {
-  const teks = laporanSetoran(r);
-  sheet(`<h2>✅ Setoran terkirim</h2>
-    <div class="mu">Jazakallahu khairan. Ustadz/ustadzah sudah bisa mendengarkan rekaman Anda di aplikasi. Kalau mau, kabarkan juga ke grup WhatsApp:</div>
+function laporanPerbaikan(r) {
+  const st = S(), L = [], n = (r.pList || []).length, p = (r.pList || [])[n - 1] || {};
+  L.push('*PERBAIKAN SETORAN TAHSIN*' + (st.kelas ? '\n' + st.kelas : ''));
+  L.push('');
+  L.push(`Nama: ${namaDari(r)}`);
+  L.push(`Bacaan: ${bacaanLabel(r)}`);
+  L.push(`Perbaikan ke-${n}: ${fmtHariTgl(tglDari(p.t || Date.now()))}`);
+  if (r.pStatus === 'masuk') {
+    if (p.pesan) L.push(`Pesan: ${p.pesan}`);
+    L.push('');
+    L.push(`🎧 Rekaman perbaikan sudah dikirim ke aplikasi. Ustadz/ustadzah: ${BASE_URL}#s=${r.id}`);
+  } else {
+    L.push('');
+    L.push(r.pStatus === 'diterima' ? '*Hasil: perbaikan diterima ✅*\nSilakan lanjut setor halaman berikutnya.'
+      : '*Hasil: perbaikan perlu diulang 🔁*\nSilakan kirim rekaman perbaikan lagi lewat aplikasi.');
+    if (p.catatan) { L.push(''); L.push(`Catatan: ${p.catatan}`); }
+    if (p.audioGuru) { L.push(''); L.push(`🎧 Dengarkan koreksi suara: ${BASE_URL}#s=${r.id}`); }
+    if (st.guru) { L.push(''); L.push(`— ${st.guru}`); }
+  }
+  return L.join('\n');
+}
+function sheetLaporan(judul, ket, teks) {
+  sheet(`<h2>${judul}</h2>
+    <div class="mu">${ket}</div>
     <div class="c" style="background:var(--bg);margin-top:8px"><pre class="rep">${esc(teks)}</pre></div>
     ${tombolBagikan()}
     <button class="o w100" id="tTutup" style="margin-top:10px">Tutup</button>`);
   bindBagikan(teks);
   $('#tTutup').onclick = tutupSheet;
+}
+const sheetTerkirim = r => sheetLaporan('✅ Setoran terkirim', 'Jazakallahu khairan. Ustadz/ustadzah sudah bisa mendengarkan rekaman Anda di aplikasi. Kalau mau, kabarkan juga ke grup WhatsApp:', laporanSetoran(r));
+function riwayatPerbaikanHtml(r) {
+  return (r.pList || []).map((p, i) => `<div class="c" style="margin:8px 0 0;background:var(--bg)">
+    <div class="r" style="align-items:center"><div><b>Perbaikan ke-${i + 1}</b> <span class="mu">${fmtHariTgl(tglDari(p.t))}</span></div>
+    <div class="f0">${p.hasil ? `<span class="pill${p.hasil === 'diterima' ? ' ok' : ''}">${p.hasil === 'diterima' ? 'Diterima' : 'Diminta ulang'}</span>` : '<span class="pill">Menunggu disimak</span>'}</div></div>
+    ${p.pesan ? `<div class="mu">Pesan murid: ${esc(p.pesan)}</div>` : ''}
+    ${pemutarHtml(p.audio, '🎧 Rekaman perbaikan')}
+    ${p.catatan ? `<div style="margin-top:6px"><b>Catatan guru:</b> ${esc(p.catatan)}</div>` : ''}
+    ${pemutarHtml(p.audioGuru, '🎙️ Koreksi suara guru')}</div>`).join('');
+}
+// Guru menyimak rekaman perbaikan terakhir
+async function simakPerbaikan(id) {
+  const r = SETORAN.find(s => s.id === id);
+  if (!r || !(r.pList || []).length) return;
+  try { await quran(); } catch (e) { }
+  const n = r.pList.length, p = r.pList[n - 1];
+  sheet(`<h2>🎧 Simak perbaikan</h2>
+    <div class="mu"><b>${esc(namaDari(r))}</b> · ${esc(bacaanLabel(r))} · perbaikan ke-${n}</div>
+    ${p.pesan ? `<div class="mu" style="margin-top:4px">Pesan murid: ${esc(p.pesan)}</div>` : ''}
+    ${pemutarHtml(p.audio, '🎧 Rekaman perbaikan')}
+    <details style="margin-top:8px"><summary>Koreksi sebelumnya (${(r.errors || []).length} kesalahan)</summary>
+      ${daftarKesalahanHtml(r.errors)}
+      ${(r.errors || []).some(e => e.ws && e.ws.length) ? `<div class="ar mushaf-ro" style="--qs:${Math.max(20, fontQ() - 4)}px">${mushafHtml(r, r.errors)}</div>` : ''}
+      ${r.catatan ? `<div class="mu" style="margin-top:6px">Catatan sebelumnya: ${esc(r.catatan)}</div>` : ''}</details>
+    <label>Catatan untuk murid (opsional)</label>
+    <div class="chips" style="margin-bottom:6px">${chipsFrasa(['Alhamdulillah, perbaikan sudah baik.', 'Masih ada yang perlu diperbaiki.', 'Dengarkan lagi koreksi suara dari guru.'], 'data-pc')}</div>
+    <textarea id="pCat" placeholder="misal: mad sudah benar, makhraj ع masih perlu latihan"></textarea>
+    <label>🎙️ Koreksi suara (opsional)</label><div id="pRekG"></div>
+    <div class="r" style="margin-top:12px"><button class="d" id="pUlang">🔁 Minta ulang</button><button id="pTerima">✅ Terima</button></div>
+    <button class="o w100" id="pTutup" style="margin-top:8px">Tutup</button>`);
+  isiPemutar($('#sheetIn'));
+  let gb = null;
+  const perekam = pasangPerekam($('#pRekG'), { blob: null, label: 'Koreksi suara', onBlob: b => gb = b });
+  document.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => tambahTeks($('#pCat'), b.dataset.pc));
+  $('#pTutup').onclick = tutupSheet;
+  const putuskan = async hasil => {
+    if (perekam.sedangRekam()) { toast('Selesaikan rekaman dulu (tombol ■ Selesai)'); return; }
+    const btn = hasil === 'diterima' ? $('#pTerima') : $('#pUlang');
+    $('#pTerima').disabled = $('#pUlang').disabled = true;
+    try {
+      const ag = gb ? await unggahAudio(gb, r.sid, x => btn.textContent = `Mengunggah ${Math.round(x * 100)}%`) : null;
+      const pList = r.pList.map((x, i) => i === n - 1 ? Object.assign({}, x, { hasil, catatan: $('#pCat').value.trim(), audioGuru: ag, tSimak: Date.now() }) : x);
+      const pStatus = hasil === 'diterima' ? 'diterima' : 'ulang';
+      await fb.db.collection('setoran').doc(id).update({ pStatus, pList });
+      sheetLaporan(hasil === 'diterima' ? '✅ Perbaikan diterima' : '🔁 Perbaikan diminta ulang',
+        hasil === 'diterima' ? 'Murid sudah bisa menyetor halaman berikutnya. Kabarkan ke grup WhatsApp:' : 'Murid akan diminta mengirim rekaman perbaikan lagi. Kabarkan ke grup WhatsApp:',
+        laporanPerbaikan(Object.assign({}, r, { pStatus, pList })));
+    } catch (e) {
+      toast('Gagal menyimpan: ' + errTeks(e));
+      $('#pTerima').disabled = $('#pUlang').disabled = false; $('#pTerima').textContent = '✅ Terima'; $('#pUlang').textContent = '🔁 Minta ulang';
+    }
+  };
+  $('#pUlang').onclick = () => putuskan('ulang');
+  $('#pTerima').onclick = () => putuskan('diterima');
 }
 
 // ---------- Hasil setoran (dilihat murid & guru) ----------
@@ -548,6 +636,14 @@ async function lihatSetoran(id) {
       <div>${daftarKesalahanHtml(r.errors)}</div>
       ${(r.errors || []).some(e => e.ws && e.ws.length) ? `<details style="margin-top:8px" open><summary>Teks Al-Qur'an dengan kata yang salah ditandai</summary>
         <div class="ar mushaf-ro" style="--qs:${Math.max(20, fontQ() - 4)}px">${mushafHtml(r, r.errors)}</div></details>` : ''}
+      ${r.pStatus ? `<h2 style="margin-top:14px">🔁 Rekaman perbaikan ${pillPerbaikan(r)}</h2>${riwayatPerbaikanHtml(r)}
+        ${!guru && perluPerbaikan(r) ? `<div class="c" style="margin:8px 0 0;border-color:var(--wn)">
+          <b>${r.pStatus === 'ulang' ? 'Silakan kirim rekaman perbaikan lagi' : 'Silakan kirim rekaman perbaikan'}</b>
+          <div class="mu">Baca ulang bagian yang dikoreksi dengan memperhatikan koreksi teks & suara dari guru. Setoran halaman berikutnya bisa dikirim setelah perbaikan diterima.</div>
+          <div id="pRek" style="margin-top:8px"></div>
+          <label>Pesan untuk ustadz/ustadzah (opsional)</label><textarea id="pPesan"></textarea>
+          <button class="w100" id="pKirim" style="margin-top:8px">📤 Kirim rekaman perbaikan</button></div>` : ''}
+        ${guru && r.pStatus === 'masuk' ? '<button class="w100" id="pSimak" style="margin-top:8px">🎧 Simak perbaikan</button>' : ''}` : ''}
       ${guru ? '<h2 style="margin-top:14px">Laporan untuk WhatsApp</h2><div class="c" style="background:var(--bg)"><pre class="rep">' + esc(teks) + '</pre></div>' + tombolBagikan() : ''}`
     : '<div class="empty">Setoran sudah diterima. Hasil penilaian akan muncul di sini setelah guru menilai.</div>'}
     ${guru ? '' : `<h2 style="margin-top:14px">Kirim ke grup WhatsApp</h2>
@@ -560,14 +656,30 @@ async function lihatSetoran(id) {
   isiPemutar($('#sheetIn'));
   if (guru && dinilai) bindBagikan(teks);
   if (!guru) bindBagikan(teksMurid);
+  if ($('#pSimak')) $('#pSimak').onclick = () => simakPerbaikan(id);
+  if ($('#pRek')) {
+    let pb = null;
+    const perekam = pasangPerekam($('#pRek'), { blob: null, label: 'Rekaman perbaikan', onBlob: b => pb = b });
+    $('#pKirim').onclick = async () => {
+      if (perekam.sedangRekam()) { toast('Selesaikan rekaman dulu (tombol ■ Selesai)'); return; }
+      if (!pb) { toast('Rekam suara atau pilih file suara dulu'); return; }
+      const b = $('#pKirim'); b.disabled = true;
+      try {
+        const au = await unggahAudio(pb, r.sid, x => b.textContent = `Mengunggah suara ${Math.round(x * 100)}%`);
+        const pList = [...(r.pList || []), { audio: au, t: Date.now(), pesan: $('#pPesan').value.trim().slice(0, 500) }];
+        await fb.db.collection('setoran').doc(id).update({ pStatus: 'masuk', pList });
+        sheetLaporan('✅ Rekaman perbaikan terkirim', 'Jazakallahu khairan. Ustadz/ustadzah akan menyimaknya. Kalau mau, kabarkan ke grup WhatsApp:',
+          laporanPerbaikan(Object.assign({}, r, { pStatus: 'masuk', pList })));
+      } catch (e) { toast('Gagal mengirim: ' + errTeks(e)); b.disabled = false; b.textContent = '📤 Kirim rekaman perbaikan'; }
+    };
+  }
   $('#sTutup').onclick = tutupSheet;
   if ($('#sEdit')) $('#sEdit').onclick = () => { tutupSheet(); bukaSetoran(id); };
   if ($('#sDel')) $('#sDel').onclick = async () => {
     if (!confirm(guru ? 'Hapus setoran ini beserta audionya?' : 'Batalkan setoran ini?')) return;
     try {
       await fb.db.collection('setoran').doc(id).delete();
-      await hapusAudio(r.audioMurid && r.audioMurid.id);
-      if (guru) await hapusAudio(r.audioGuru && r.audioGuru.id);
+      for (const a of guru ? audioIds(r) : [r.audioMurid && r.audioMurid.id]) await hapusAudio(a);
       tutupSheet(); toast(guru ? 'Setoran dihapus' : 'Setoran dibatalkan');
     } catch (e) { toast(errTeks(e)); }
   };
@@ -590,7 +702,7 @@ function newDraft(keep) {
   return {
     setoranId: null, sid: keep?.setoranId ? '' : (keep?.sid || ''), tanggal: today(), mode: keep?.mode || 'hal',
     h1: keep?.h1 || 1, h2: keep?.h2 || keep?.h1 || 1, surah: keep?.surah || 1, dari: 1, sampai: 7,
-    errors: [], catatan: '', catatanMurid: '', audioMurid: null, audioGuru: null, hapusAudio: [],
+    errors: [], catatan: '', catatanMurid: '', audioMurid: null, audioGuru: null, hapusAudio: [], wajib: null,
   };
 }
 function muatDraft() {
@@ -598,6 +710,7 @@ function muatDraft() {
   if (!draft || typeof draft !== 'object' || !Array.isArray(draft.errors)) draft = newDraft();
   if (!Array.isArray(draft.hapusAudio)) draft.hapusAudio = [];
 }
+const wajibDraft = () => draft.wajib ?? draft.errors.length > 0;
 const saveDraft = () => localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
 const draftKotor = () => draft && (draft.errors.length || audioBaru.murid || audioBaru.guru || (draft.catatan || '').trim());
 const dalamBacaan = (s, a) => draft && segmen(draft).some(x => x.s === s && a >= x.a1 && a <= x.a2);
@@ -630,8 +743,15 @@ function mulaiGuru(u) {
 // ----- Setoran masuk -----
 function viewMasuk() {
   const baru = SETORAN.filter(r => !sudahDinilai(r)).sort((a, b) => a.dibuat - b.dibuat);
+  const pm = SETORAN.filter(r => r.pStatus === 'masuk').sort((a, b) => a.pList[a.pList.length - 1].t - b.pList[b.pList.length - 1].t);
   $('#app').innerHTML = `
   ${!KODE ? `<div class="c" style="border-color:var(--wn)"><b>Kode kelas belum dibuat.</b><div class="mu">Murid butuh kode kelas untuk mengirim setoran. Buat di ⚙️ Atur.</div><button class="sm" style="margin-top:8px" id="keAtur">Buat kode kelas</button></div>` : ''}
+  ${pm.length ? `<div class="c"><h2>🔁 Perbaikan menunggu disimak (${pm.length})</h2>
+    ${pm.map(r => { const p = r.pList[r.pList.length - 1]; return `<div class="row" data-p="${r.id}" style="cursor:pointer">
+      <div class="g"><b>${esc(namaDari(r))}</b> <span class="tag">perbaikan ke-${r.pList.length}${p.audio && p.audio.dur ? ' · 🎧 ' + fmtDur(p.audio.dur) : ''}</span>
+        <div class="mu">${esc(bacaanSingkat(r))} · dinilai ${r.nilai} (${esc(r.huruf)}) · dikirim ${fmtHariTgl(tglDari(p.t))}</div>
+        ${p.pesan ? `<div class="mu">“${esc(p.pesan)}”</div>` : ''}</div>
+      <span class="mu">Simak ›</span></div>`; }).join('')}</div>` : ''}
   <div class="c"><h2>Setoran menunggu dinilai (${baru.length})</h2>
     ${baru.length ? baru.map(r => `<div class="row" data-s="${r.id}" style="cursor:pointer">
       <div class="g"><b>${esc(namaDari(r))}</b> ${r.audioMurid ? '<span class="tag">🎧 ' + (r.audioMurid.dur ? fmtDur(r.audioMurid.dur) : 'audio') + '</span>' : ''}
@@ -642,6 +762,7 @@ function viewMasuk() {
   <button class="o w100" id="nilaiBaru">+ Penilaian tanpa setoran (misal dari WhatsApp)</button>`;
   if ($('#keAtur')) $('#keAtur').onclick = () => keTab('atur');
   document.querySelectorAll('[data-s]').forEach(x => x.onclick = () => bukaSetoran(x.dataset.s));
+  document.querySelectorAll('[data-p]').forEach(x => x.onclick = () => simakPerbaikan(x.dataset.p));
   $('#nilaiBaru').onclick = () => {
     if (draft.setoranId || draftKotor()) {
       if (!confirm('Mulai penilaian baru? Penilaian yang sedang dikerjakan akan dikosongkan.')) return keTab('nilai');
@@ -657,6 +778,7 @@ function bukaSetoran(id) {
     draft = Object.assign(newDraft(), clone({
       setoranId: r.id, sid: r.sid, tanggal: r.tanggal, mode: r.mode, h1: r.h1, h2: r.h2, surah: r.surah, dari: r.dari, sampai: r.sampai,
       errors: r.errors || [], catatan: r.catatan || '', catatanMurid: r.catatanMurid || '', audioMurid: r.audioMurid || null, audioGuru: r.audioGuru || null,
+      wajib: sudahDinilai(r) ? !!r.pStatus : null,
     }));
     audioBaru = { murid: null, guru: null };
     saveDraft();
@@ -707,6 +829,9 @@ function viewNilai() {
     <div class="chips" style="margin-bottom:6px">${chipsFrasa(CATATAN_CEPAT, 'data-cc')}</div>
     <textarea id="fCat" placeholder="misal: perbanyak latihan makhraj ع dan ح">${esc(draft.catatan)}</textarea>
     <div class="mu" style="margin-top:4px">🎤 Bisa didikte: ketuk ikon mikrofon di keyboard HP lalu bicara.</div>
+    <label style="display:flex;gap:10px;align-items:center;margin-top:12px;font-size:15px;color:var(--tx);font-weight:600">
+      <input type="checkbox" id="fWajib" style="width:22px;height:22px;min-height:0;flex:0 0 auto;margin:0"> Murid wajib mengirim rekaman perbaikan</label>
+    <div class="mu" style="margin:2px 0 0 32px">Murid baru bisa menyetor halaman berikutnya setelah perbaikannya Anda terima.</div>
     <div class="r" style="margin-top:10px">
       <button class="o f0" id="btnReset">${draft.setoranId ? 'Tutup' : 'Kosongkan'}</button>
       <button id="btnSimpan">💾 Simpan penilaian</button>
@@ -762,6 +887,8 @@ function bindNilai() {
     keMasuk ? keTab('masuk') : viewNilai();
   };
   $('#btnSimpan').onclick = simpanPenilaian;
+  $('#fWajib').checked = wajibDraft();
+  $('#fWajib').onchange = e => { draft.wajib = e.target.checked; saveDraft(); };
 }
 function renderScore() {
   const el = $('#score'); if (!el) return;
@@ -853,6 +980,7 @@ function renderErrList() {
   const el = $('#errList'); if (!el) return;
   el.innerHTML = draft.errors.length ? daftarKesalahanHtml(draft.errors) : '<div class="empty">Belum ada kesalahan. Bacaan sempurna? MasyaAllah 🌟</div>';
   el.querySelectorAll('.er').forEach(r => r.onclick = () => bukaKesalahan(draft.errors.find(x => x.id === r.dataset.e)));
+  if ($('#fWajib') && draft.wajib == null) $('#fWajib').checked = wajibDraft();
 }
 function cariDariKutipan() {
   const teks = $('#kutip').value.trim(), out = $('#kutipHasil');
@@ -895,11 +1023,13 @@ async function simpanPenilaian() {
     if (audioBaru.murid) { draft.audioMurid = await unggahAudio(audioBaru.murid, draft.sid, p => ket(`Mengunggah audio murid ${Math.round(p * 100)}%`)); audioBaru.murid = null; saveDraft(); }
     if (audioBaru.guru) { draft.audioGuru = await unggahAudio(audioBaru.guru, draft.sid, p => ket(`Mengunggah koreksi suara ${Math.round(p * 100)}%`)); audioBaru.guru = null; saveDraft(); }
     ket('Menyimpan…');
+    const asalP = draft.setoranId ? SETORAN.find(s => s.id === draft.setoranId) : null;
     const n = nilaiDari(draft.errors);
     const rec = {
       sid: draft.sid, nama: m.nama, tanggal: draft.tanggal || today(), mode: draft.mode, h1: draft.h1, h2: draft.h2, surah: draft.surah, dari: draft.dari, sampai: draft.sampai,
       errors: draft.errors, catatan: (draft.catatan || '').trim(), nilai: n, huruf: huruf(n), maks: +S().max || 100,
       audioMurid: draft.audioMurid || null, audioGuru: draft.audioGuru || null, status: 'dinilai', dinilai: Date.now(),
+      pStatus: wajibDraft() ? ((asalP && asalP.pStatus) || 'menunggu') : null,
     };
     let id = draft.setoranId;
     if (id) await fb.db.collection('setoran').doc(id).update(rec);
@@ -972,7 +1102,7 @@ async function detailMurid(id) {
   const t = statMurid(id), menunggu = SETORAN.filter(s => s.sid === id && !sudahDinilai(s)).length;
   sheet(`<div class="r" style="align-items:center"><h2 style="margin:0">${esc(m.nama)}</h2>${t.avg != null ? `<div class="f0 mu">rata-rata <b style="color:var(--tx);font-size:18px">${t.avg}</b></div>` : ''}</div>
     ${m.kelompok ? `<div class="mu">${esc(m.kelompok)}</div>` : ''}${menunggu ? `<div class="mu">${menunggu} setoran menunggu dinilai</div>` : ''}
-    <div style="margin-top:8px">${t.ss.length ? t.ss.map(s => `<div class="row" data-s="${s.id}" style="cursor:pointer"><div class="g"><b>${esc(bacaanSingkat(s))}</b><div class="mu">${fmtHariTgl(s.tanggal)} · ${(s.errors || []).length} kesalahan${s.audioGuru ? ' · 🎙️' : ''}</div></div><b>${s.nilai}</b><span class="grade">${esc(s.huruf)}</span></div>`).join('') : '<div class="empty">Belum ada penilaian.</div>'}</div>
+    <div style="margin-top:8px">${t.ss.length ? t.ss.map(s => `<div class="row" data-s="${s.id}" style="cursor:pointer"><div class="g"><b>${esc(bacaanSingkat(s))}</b><div class="mu">${fmtHariTgl(s.tanggal)} · ${(s.errors || []).length} kesalahan${s.audioGuru ? ' · 🎙️' : ''}${s.pStatus ? ' · ' + P_LABEL[s.pStatus] : ''}</div></div><b>${s.nilai}</b><span class="grade">${esc(s.huruf)}</span></div>`).join('') : '<div class="empty">Belum ada penilaian.</div>'}</div>
     <div class="r" style="margin-top:12px"><button class="d f0" id="mDel">Hapus</button><button class="o" id="mEdit">Ubah data</button><button id="mNilai">Nilai sekarang</button></div>
     <button class="o w100" style="margin-top:8px" id="mTutup">Tutup</button>`);
   document.querySelectorAll('#sheetIn [data-s]').forEach(r => r.onclick = () => lihatSetoran(r.dataset.s));
@@ -986,7 +1116,7 @@ async function detailMurid(id) {
     const semua = SETORAN.filter(s => s.sid === id);
     if (!confirm(`Hapus ${m.nama} beserta ${semua.length} setorannya (termasuk audio)? Tidak bisa dibatalkan.`)) return;
     try {
-      for (const s of semua) { await fb.db.collection('setoran').doc(s.id).delete(); await hapusAudio(s.audioMurid && s.audioMurid.id); await hapusAudio(s.audioGuru && s.audioGuru.id); }
+      for (const s of semua) { await fb.db.collection('setoran').doc(s.id).delete(); for (const a of audioIds(s)) await hapusAudio(a); }
       await fb.db.collection('murid').doc(id).delete();
       if (draft.sid === id) { draft = newDraft(); saveDraft(); }
       tutupSheet(); toast('Murid dihapus');
@@ -1004,7 +1134,7 @@ async function viewRiwayat() {
     <select id="rM">${optMurid(filterMurid, 'Semua murid')}</select>
     <button class="o w100" id="rCsv" style="margin-top:8px">⬇️ Unduh rekap (Excel/CSV)</button></div>
     <div class="c" id="rList">${ss.length ? ss.map(s => `<div class="row" data-s="${s.id}" style="cursor:pointer">
-      <div class="g"><b>${esc(namaDari(s))}</b><div class="mu">${fmtHariTgl(s.tanggal)} · ${esc(bacaanSingkat(s))} · ${(s.errors || []).length} kesalahan${s.audioGuru ? ' · 🎙️' : ''}</div></div>
+      <div class="g"><b>${esc(namaDari(s))}</b><div class="mu">${fmtHariTgl(s.tanggal)} · ${esc(bacaanSingkat(s))} · ${(s.errors || []).length} kesalahan${s.audioGuru ? ' · 🎙️' : ''}${s.pStatus ? ' · ' + P_LABEL[s.pStatus] : ''}</div></div>
       <b style="font-size:18px">${s.nilai}</b><span class="grade">${esc(s.huruf)}</span></div>`).join('') : '<div class="empty">Belum ada penilaian tersimpan.</div>'}</div>`;
   $('#rM').onchange = e => { filterMurid = e.target.value; viewRiwayat(); };
   document.querySelectorAll('[data-s]').forEach(r => r.onclick = () => lihatSetoran(r.dataset.s));
@@ -1012,11 +1142,11 @@ async function viewRiwayat() {
 }
 function unduhCsv(ss) {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const rows = [['Hari', 'Tanggal', 'Nama', 'Kelompok', 'Halaman', 'Bacaan', 'Jumlah kesalahan', 'Jali', 'Khafi', 'Nilai', 'Huruf', 'Rincian kesalahan', 'Catatan']];
+  const rows = [['Hari', 'Tanggal', 'Nama', 'Kelompok', 'Halaman', 'Bacaan', 'Jumlah kesalahan', 'Jali', 'Khafi', 'Nilai', 'Huruf', 'Perbaikan', 'Rincian kesalahan', 'Catatan']];
   [...ss].reverse().forEach(s => {
     const m = student(s.sid) || {}, errs = s.errors || [];
     rows.push([hariDari(s.tanggal), s.tanggal, namaDari(s), m.kelompok || '', s.mode === 'hal' ? rentang(s.h1, s.h2) : '', segTeks(s).join(', '), errs.length,
-      errs.filter(e => e.bobot === 'j').length, errs.filter(e => e.bobot !== 'j').length, s.nilai, s.huruf,
+      errs.filter(e => e.bobot === 'j').length, errs.filter(e => e.bobot !== 'j').length, s.nilai, s.huruf, P_LABEL[s.pStatus] || '',
       urutKesalahan(errs).map(e => `${e.ws.length ? lokasi(e) + ' ' : ''}${e.q ? e.q + ' ' : ''}[${katNama(e.kat)}]${e.catatan ? ' ' + e.catatan : ''}`).join(' | '), s.catatan]);
   });
   unduh('﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), `rekap-tahsin-${today()}.csv`, 'text/csv;charset=utf-8');
@@ -1098,15 +1228,17 @@ function viewAtur() {
   };
   $('#aBersih').onclick = async () => {
     const hari = Math.max(1, +$('#aHari').value || 60), batas = Date.now() - hari * 864e5;
-    const target = SETORAN.filter(s => sudahDinilai(s) && (s.dinilai || 0) < batas && (s.audioMurid || s.audioGuru));
+    const target = SETORAN.filter(s => sudahDinilai(s) && (s.dinilai || 0) < batas && audioIds(s).length && !perluPerbaikan(s) && s.pStatus !== 'masuk');
     if (!target.length) { toast('Tidak ada audio yang perlu dihapus'); return; }
     if (!confirm(`Hapus audio dari ${target.length} setoran yang dinilai lebih dari ${hari} hari lalu? Nilai dan koreksi teks tetap ada.`)) return;
     const b = $('#aBersih'); b.disabled = true;
     try {
       for (const [i, s] of target.entries()) {
         b.textContent = `Menghapus ${i + 1}/${target.length}…`;
-        await hapusAudio(s.audioMurid && s.audioMurid.id); await hapusAudio(s.audioGuru && s.audioGuru.id);
-        await fb.db.collection('setoran').doc(s.id).update({ audioMurid: null, audioGuru: null, audioDihapus: true });
+        for (const a of audioIds(s)) await hapusAudio(a);
+        const upd = { audioMurid: null, audioGuru: null, audioDihapus: true };
+        if (s.pList) upd.pList = s.pList.map(p => Object.assign({}, p, { audio: null, audioGuru: null }));
+        await fb.db.collection('setoran').doc(s.id).update(upd);
       }
       toast('Audio lama dihapus');
     } catch (e) { toast(errTeks(e)); }
@@ -1215,7 +1347,23 @@ function jalankanMurid() {
   bukaDariLink();
 }
 function judulMurid() { const m = student(ME.sid); $('#sub').textContent = `${S().kelas || 'Husnul Adaa'} · ${m ? m.nama : ''}`; }
+let kunciTerakhir = null;
+const setoranTertunda = () => SETORAN.find(perluPerbaikan) || SETORAN.find(s => s.pStatus === 'masuk');
+const kunciKirim = () => { const t = setoranTertunda(); return t ? t.id + ':' + t.pStatus : ''; };
 function viewKirim() {
+  kunciTerakhir = kunciKirim();
+  const tunda = setoranTertunda();
+  if (tunda) {
+    const harus = perluPerbaikan(tunda);
+    $('#app').innerHTML = `<div class="c" style="border-color:var(--wn)">
+      <h2>${harus ? '🔁 Kirim rekaman perbaikan dulu' : '⏳ Perbaikan sedang disimak'}</h2>
+      <div class="mu">${harus
+        ? `Setoran <b>${esc(bacaanSingkat(tunda))}</b> (${fmtHariTgl(tunda.tanggal)}) perlu diperbaiki${tunda.pStatus === 'ulang' ? ' lagi' : ''}. Kirim rekaman perbaikan terlebih dahulu; setoran halaman berikutnya bisa dikirim setelah perbaikan diterima ustadz/ustadzah.`
+        : `Rekaman perbaikan <b>${esc(bacaanSingkat(tunda))}</b> sudah terkirim dan sedang disimak ustadz/ustadzah. Setoran halaman berikutnya bisa dikirim setelah perbaikan diterima.`}</div>
+      <button class="w100" id="kP" style="margin-top:10px">${harus ? '🔁 Buka koreksi & kirim perbaikan' : 'Lihat setoran'}</button></div>`;
+    $('#kP').onclick = () => lihatSetoran(tunda.id);
+    return;
+  }
   if (!kirim) {
     try { kirim = JSON.parse(localStorage.getItem(KIRIM_KEY)); } catch (e) { kirim = null; }
     if (!kirim || typeof kirim !== 'object') kirim = { mode: 'hal', h1: 1, h2: 1, surah: 1, dari: 1, sampai: 7, catatan: '' };
@@ -1272,7 +1420,8 @@ async function viewSaya() {
   $('#app').innerHTML = `<div class="c"><h2>Setoran saya</h2>${avg != null ? `<div class="mu">${dinilai.length} setoran dinilai · rata-rata ${avg} (${esc(huruf(avg))})</div>` : ''}</div>
     <div class="c">${ss.length ? ss.map(s => `<div class="row" data-s="${s.id}" style="cursor:pointer">
       <div class="g"><b>${esc(bacaanSingkat(s))}</b><div class="mu">${fmtHariTgl(s.tanggal)}${sudahDinilai(s) ? ` · ${(s.errors || []).length} koreksi${s.audioGuru ? ' · 🎙️ ada koreksi suara' : ''}` : ''}</div></div>
-      ${sudahDinilai(s) ? `<b style="font-size:18px">${s.nilai}</b><span class="grade">${esc(s.huruf)}</span>` : '<span class="pill">Menunggu dinilai</span>'}</div>`).join('') : '<div class="empty">Belum ada setoran. Kirim setoran pertama di menu 🎙️ Kirim setoran.</div>'}</div>`;
+      ${sudahDinilai(s) ? `<b style="font-size:18px">${s.nilai}</b><span class="grade">${esc(s.huruf)}</span>` : '<span class="pill">Menunggu dinilai</span>'}</div>
+      ${s.pStatus ? `<div style="margin:-4px 0 8px">${pillPerbaikan(s)}${perluPerbaikan(s) ? ' <span class="mu">ketuk setoran di atas untuk mengirim</span>' : ''}</div>` : ''}`).join('') : '<div class="empty">Belum ada setoran. Kirim setoran pertama di menu 🎙️ Kirim setoran.</div>'}</div>`;
   document.querySelectorAll('[data-s]').forEach(r => r.onclick = () => lihatSetoran(r.dataset.s));
 }
 function viewAkun() {
