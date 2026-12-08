@@ -15,4 +15,4 @@ window.FIREBASE_CONFIG = {
 
 // 2) Email ustadz/ustadzah (boleh lebih dari satu). Hanya email ini yang bisa menilai.
 //    Email yang sama harus ditulis juga di file firestore.rules.
-window.GURU_EMAILS = ["GANTI@gmail.com"];
+window.GURU_EMAILS = ["thahirlatief92@gmail.com"];
