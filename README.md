@@ -59,6 +59,7 @@ Di setiap langkah, guru maupun murid bisa mengirim **laporan teks** ke grup What
    - **📂 Pilih file suara**: pilih voice note/rekaman yang sudah ada (mp3, m4a, opus, ogg, aac, amr, wav).
 3. Setelah terkirim, murid bisa mengabarkan ke grup dengan tombol **WhatsApp** (teks saja).
 4. **🗂️ Setoran saya**: buka setoran yang sudah dinilai untuk **mendengar koreksi suara guru**, membaca **koreksi teks**, dan bila diminta, **mengirim rekaman perbaikan** di bagian *🔁 Rekaman perbaikan*.
+5. **👂 Simak kelas**: dengarkan bacaan teman sekelas yang **sudah dinilai**, lengkap dengan koreksi teks & suara dari ustadz/ustadzah, untuk belajar dari kesalahan mereka. Bisa disaring per murid, per halaman, dan per jenis kesalahan (misal hanya kesalahan *Mad*). Setoran yang belum dinilai tidak terlihat oleh teman.
 
 ### Ustadz/ustadzah
 1. **📥 Setoran**: *Perbaikan menunggu disimak* dan *Setoran menunggu dinilai*.

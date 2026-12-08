@@ -621,10 +621,10 @@ async function simakPerbaikan(id) {
 
 // ---------- Hasil setoran (dilihat murid & guru) ----------
 async function lihatSetoran(id) {
-  const r = SETORAN.find(s => s.id === id);
+  const r = SETORAN.find(s => s.id === id) || (KELAS || []).find(s => s.id === id);
   if (!r) { toast('Setoran tidak ditemukan'); return; }
   try { await quran(); } catch (e) { toast(errTeks(e)); return; }
-  const guru = ROLE === 'guru', dinilai = sudahDinilai(r);
+  const guru = ROLE === 'guru', dinilai = sudahDinilai(r), milik = guru || r.sid === ME.sid;
   const teks = dinilai ? laporan(r) : '';
   const teksMurid = dinilai ? teks : laporanSetoran(r);
   sheet(`<div class="r" style="align-items:center;margin-bottom:4px"><h2 style="margin:0">${esc(namaDari(r))}</h2>
@@ -639,7 +639,7 @@ async function lihatSetoran(id) {
       ${(r.errors || []).some(e => e.ws && e.ws.length) ? `<details style="margin-top:8px" open><summary>Teks Al-Qur'an dengan kata yang salah ditandai</summary>
         <div class="ar mushaf-ro" style="--qs:${Math.max(20, fontQ() - 4)}px">${mushafHtml(r, r.errors)}</div></details>` : ''}
       ${r.pStatus ? `<h2 style="margin-top:14px">🔁 Rekaman perbaikan ${pillPerbaikan(r)}</h2>${riwayatPerbaikanHtml(r)}
-        ${!guru && perluPerbaikan(r) ? `<div class="c" style="margin:8px 0 0;border-color:var(--wn)">
+        ${!guru && milik && perluPerbaikan(r) ? `<div class="c" style="margin:8px 0 0;border-color:var(--wn)">
           <b>${r.pStatus === 'ulang' ? 'Silakan kirim rekaman perbaikan lagi' : 'Silakan kirim rekaman perbaikan'}</b>
           <div class="mu">Baca ulang bagian yang dikoreksi dengan memperhatikan koreksi teks & suara dari guru. Setelah rekaman perbaikan terkirim, Anda bisa langsung menyetor halaman berikutnya.</div>
           <div id="pRek" style="margin-top:8px"></div>
@@ -648,7 +648,7 @@ async function lihatSetoran(id) {
         ${guru && r.pStatus === 'masuk' ? '<button class="w100" id="pSimak" style="margin-top:8px">🎧 Simak perbaikan</button>' : ''}` : ''}
       ${guru ? '<h2 style="margin-top:14px">Laporan untuk WhatsApp</h2><div class="c" style="background:var(--bg)"><pre class="rep">' + esc(teks) + '</pre></div>' + tombolBagikan() : ''}`
     : '<div class="empty">Setoran sudah diterima. Hasil penilaian akan muncul di sini setelah guru menilai.</div>'}
-    ${guru ? '' : `<h2 style="margin-top:14px">Kirim ke grup WhatsApp</h2>
+    ${guru || !milik ? '' : `<h2 style="margin-top:14px">Kirim ke grup WhatsApp</h2>
       <details><summary class="mu">Lihat teks yang dikirim</summary><div class="c" style="background:var(--bg)"><pre class="rep">${esc(teksMurid)}</pre></div></details>
       ${tombolBagikan()}`}
     <div class="r" style="margin-top:10px">
@@ -657,7 +657,7 @@ async function lihatSetoran(id) {
       <button class="o" id="sTutup">Tutup</button></div>`);
   isiPemutar($('#sheetIn'));
   if (guru && dinilai) bindBagikan(teks);
-  if (!guru) bindBagikan(teksMurid);
+  if (!guru && milik) bindBagikan(teksMurid);
   if ($('#pSimak')) $('#pSimak').onclick = () => simakPerbaikan(id);
   if ($('#pRek')) {
     let pb = null;
@@ -691,8 +691,17 @@ function bukaDariLink() {
   if (!m) return;
   const tunggu = (n) => {
     if (SETORAN.find(s => s.id === m[1])) { history.replaceState(null, '', location.pathname); lihatSetoran(m[1]); }
-    else if (n < 16) setTimeout(() => tunggu(n + 1), 500);
-    else { history.replaceState(null, '', location.pathname); toast('Setoran dari link ini milik murid lain. Hanya murid yang bersangkutan dan ustadz/ustadzah yang bisa membukanya.'); }
+    else if (n < 8) setTimeout(() => tunggu(n + 1), 500);
+    else {
+      history.replaceState(null, '', location.pathname);
+      const tolak = () => toast('Setoran ini belum dinilai. Setoran teman baru bisa disimak setelah dinilai ustadz/ustadzah.');
+      fb.db.collection('setoran').doc(m[1]).get().then(d => {
+        if (!d.exists || !sudahDinilai(d.data())) return tolak();
+        KELAS = KELAS || [];
+        if (!KELAS.find(x => x.id === d.id)) KELAS.push(Object.assign({ id: d.id }, d.data()));
+        lihatSetoran(d.id);
+      }).catch(tolak);
+    }
   };
   tunggu(0);
 }
@@ -1360,6 +1369,7 @@ function jalankanMurid() {
   pasangNav([
     { id: 'kirim', i: '🎙️', n: 'Kirim setoran', f: viewKirim },
     { id: 'saya', i: '🗂️', n: 'Setoran saya', f: viewSaya },
+    { id: 'kelas', i: '👂', n: 'Simak kelas', f: viewKelas },
     { id: 'akun', i: '👤', n: 'Akun', f: viewAkun },
   ]);
   keTab(location.hash.includes('s=') ? 'saya' : 'kirim');
@@ -1445,6 +1455,46 @@ async function viewSaya() {
       ${s.pStatus ? `<div style="margin:-4px 0 8px">${pillPerbaikan(s)}${perluPerbaikan(s) ? ' <span class="mu">ketuk setoran di atas untuk mengirim</span>' : ''}</div>` : ''}`).join('') : '<div class="empty">Belum ada setoran. Kirim setoran pertama di menu 🎙️ Kirim setoran.</div>'}</div>`;
   document.querySelectorAll('[data-s]').forEach(r => r.onclick = () => lihatSetoran(r.dataset.s));
 }
+// ---------- Simak kelas: murid menyimak setoran teman yang sudah dinilai ----------
+let KELAS = null;
+const fKelas = { sid: '', kat: '', hal: '' };
+const halamanSetoran = r => r.mode === 'hal' ? [r.h1, r.h2] : [halamanAyat(r.surah, r.dari), halamanAyat(r.surah, r.sampai)];
+async function viewKelas() {
+  try { await quran(); } catch (e) { }
+  if (!KELAS) {
+    $('#app').innerHTML = '<div class="c mu">Memuat setoran kelas…</div>';
+    try {
+      const s = await fb.db.collection('setoran').where('dinilai', '>', 0).orderBy('dinilai', 'desc').limit(100).get();
+      KELAS = s.docs.map(d => Object.assign({ id: d.id }, d.data())).filter(sudahDinilai);
+    } catch (e) { if (tab === 'kelas') $('#app').innerHTML = `<div class="c">Tidak bisa memuat setoran kelas: ${esc(errTeks(e))}<button class="o w100" id="kR" style="margin-top:8px">Coba lagi</button></div>`; if ($('#kR')) $('#kR').onclick = viewKelas; return; }
+  }
+  if (tab === 'kelas') gambarKelas();
+}
+function gambarKelas() {
+  const hal = Math.floor(+fKelas.hal) || 0;
+  const list = KELAS.filter(r => (!fKelas.sid || r.sid === fKelas.sid)
+      && (!fKelas.kat || (r.errors || []).some(e => e.kat === fKelas.kat))
+      && (!hal || (() => { const [a, b] = halamanSetoran(r); return hal >= a && hal <= b; })()))
+    .sort((a, b) => (b.tanggal + b.dibuat).localeCompare(a.tanggal + a.dibuat));
+  $('#app').innerHTML = `<div class="c"><h2>👂 Simak bacaan teman</h2>
+    <div class="mu">Dengarkan bacaan teman sekelas beserta koreksi ustadz/ustadzah, lalu pelajari kesalahannya agar tidak terulang.</div>
+    <div class="r" style="margin-top:8px"><div><label>Murid</label><select id="kM">${optMurid(fKelas.sid, 'Semua murid')}</select></div>
+      <div class="f0" style="width:110px"><label>Halaman</label><input id="kH" type="number" inputmode="numeric" min="1" max="${JUMLAH_HAL}" value="${esc(fKelas.hal)}" placeholder="semua"></div></div>
+    <label>Jenis kesalahan</label><select id="kK"><option value="">Semua jenis</option>${KATEGORI.map(k => `<option value="${k.id}"${k.id === fKelas.kat ? ' selected' : ''}>${esc(k.n)}</option>`).join('')}</select>
+    <button class="o sm" id="kR" style="margin-top:8px">↻ Muat ulang</button></div>
+  <div class="c">${list.length ? list.map(r => {
+      const errs = r.errors || [], n = fKelas.kat ? errs.filter(e => e.kat === fKelas.kat).length : errs.length;
+      return `<div class="row" data-s="${r.id}" style="cursor:pointer"><div class="g"><b>${esc(namaDari(r))}</b>${r.sid === ME.sid ? ' <span class="tag">saya</span>' : ''}
+        <div class="mu">${fmtHariTgl(r.tanggal)} · ${esc(bacaanSingkat(r))} · ${n} kesalahan${fKelas.kat ? ' ' + esc(katNama(fKelas.kat)) : ''}${r.audioGuru ? ' · 🎙️ koreksi suara' : ''}</div></div>
+        <b style="font-size:18px">${r.nilai}</b><span class="grade">${esc(r.huruf)}</span></div>`; }).join('') : '<div class="empty">Belum ada setoran yang cocok.</div>'}
+    ${KELAS.length >= 100 ? '<div class="mu" style="margin-top:6px">Menampilkan 100 penilaian terbaru.</div>' : ''}</div>`;
+  $('#kM').onchange = e => { fKelas.sid = e.target.value; gambarKelas(); };
+  $('#kK').onchange = e => { fKelas.kat = e.target.value; gambarKelas(); };
+  $('#kH').onchange = e => { fKelas.hal = e.target.value; gambarKelas(); };
+  $('#kR').onclick = () => { KELAS = null; viewKelas(); };
+  document.querySelectorAll('[data-s]').forEach(x => x.onclick = () => lihatSetoran(x.dataset.s));
+}
+
 function viewAkun() {
   const m = student(ME.sid);
   $('#app').innerHTML = `<div class="c"><h2>Akun</h2>
@@ -1527,7 +1577,7 @@ function cekGuru(u) {
 }
 function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; }
 function keluar() {
-  stopAll(); MURID = []; SETORAN = []; ROLE = null; ME = {}; kirim = null; kirimAudio = null;
+  stopAll(); MURID = []; SETORAN = []; KELAS = null; clearTimeout(toast.h); $('#toast span').style.display = 'none'; ROLE = null; ME = {}; kirim = null; kirimAudio = null;
   localStorage.removeItem(KIRIM_KEY);
   fb.auth.signOut();
 }
