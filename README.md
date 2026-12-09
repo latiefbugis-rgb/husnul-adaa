@@ -65,7 +65,7 @@ Di setiap langkah, guru maupun murid bisa mengirim **laporan teks** ke grup What
 
 ### Ustadz/ustadzah
 1. **📥 Setoran**: *Perbaikan menunggu disimak* dan *Setoran menunggu dinilai*.
-2. **📝 Penilaian**: putar **audio bacaan murid** (bisa diperlambat), lalu:
+2. **📝 Penilaian**: putar **audio bacaan murid** (bisa diperlambat, dan ada tombol **⏪ 3 dtk / 3 dtk ⏩** untuk mundur/maju 3 detik), lalu:
    - ketuk kata yang salah pada teks Al-Qur'an (boleh beberapa kata) → **Catat kesalahan** → pilih jenis & tingkat → tulis koreksi (frasa siap pakai, ketik, atau dikte lewat 🎤 di keyboard);
    - kutip dari aplikasi Al-Qur'an lain: **📋 Tempel kutipan** → **Cari**;
    - **🎙️ Koreksi suara untuk murid**: rekam penjelasan/contoh bacaan yang benar (atau pilih file suara);

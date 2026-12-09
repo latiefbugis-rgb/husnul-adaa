@@ -306,9 +306,12 @@ function isiPemutar(root) {
     muatAudio(m).then(url => {
       const isi = el.querySelector('.isi');
       isi.className = 'isi';
-      isi.innerHTML = `<audio controls preload="metadata" src="${url}"></audio><div class="ab"><button class="o sm" data-r>Kecepatan 1×</button></div>`;
+      isi.innerHTML = `<audio controls preload="metadata" src="${url}"></audio><div class="ab"><button class="o sm" data-mundur title="Mundur 3 detik">⏪ 3 dtk</button><button class="o sm" data-maju title="Maju 3 detik">3 dtk ⏩</button><button class="o sm" data-r>Kecepatan 1×</button></div>`;
       const a = isi.querySelector('audio');
       a.onerror = () => { isi.insertAdjacentHTML('beforeend', '<div class="mu">Format audio ini tidak bisa diputar di HP ini. Coba buka di HP/browser lain.</div>'); };
+      const geser = d => { const t = a.currentTime + d, dur = isFinite(a.duration) ? a.duration : Infinity; a.currentTime = Math.max(0, Math.min(dur, t)); };
+      isi.querySelector('[data-mundur]').onclick = () => geser(-3);
+      isi.querySelector('[data-maju]').onclick = () => geser(3);
       isi.querySelector('[data-r]').onclick = e => { const r = [1, 0.75, 0.5, 1.25]; a.playbackRate = r[(r.indexOf(a.playbackRate) + 1) % r.length]; e.target.textContent = `Kecepatan ${a.playbackRate}×`; };
     }).catch(e => { el.querySelector('.isi').textContent = 'Audio tidak bisa dimuat: ' + errTeks(e); delete el.dataset.ok; });
   });
