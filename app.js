@@ -1740,7 +1740,18 @@ function keluar() {
 // ---------- Mulai ----------
 (function init() {
   const cfg = window.FIREBASE_CONFIG || {};
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // Ada versi baru aplikasi: tawarkan muat ulang (tidak otomatis, agar rekaman/penilaian yang sedang diisi tidak hilang)
+    const adaLama = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!adaLama || $('#versiBaru')) return;
+      document.body.insertAdjacentHTML('beforeend', `<div id="versiBaru" style="position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--p);color:var(--pt);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25)">
+        <div style="flex:1;font-size:14px">✨ Versi baru aplikasi tersedia.</div><button id="vbOk" style="background:var(--pt);color:var(--p);min-height:36px;padding:6px 12px">Muat ulang</button><button id="vbX" style="background:transparent;color:var(--pt);min-height:36px;padding:6px 8px">✕</button></div>`);
+      $('#vbOk').onclick = () => location.reload();
+      $('#vbX').onclick = () => $('#versiBaru').remove();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+  }
   if (!window.firebase) { say('<b>Tidak ada internet</b><div class="mu">Sambungkan internet lalu muat ulang.</div>'); return; }
   if (!cfg.apiKey || cfg.apiKey === 'GANTI') { say('<b>Aplikasi belum diatur</b><div class="mu">Isi pengaturan Firebase di file config.js (lihat README).</div>'); return; }
   firebase.initializeApp(cfg);

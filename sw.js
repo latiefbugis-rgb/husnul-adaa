@@ -1,6 +1,6 @@
 // Service worker Catatan Tahsin: aplikasi bisa dipasang di HP, tampilan tetap terbuka saat offline,
 // dan menerima voice note yang dibagikan dari WhatsApp (Android).
-const CACHE = 'tahsin-v7';
+const CACHE = 'tahsin-v8';
 const FILES = ['./', './index.html', './app.js', './config.js', './manifest.json', './icon-192.png', './icon-512.png', './amiri-quran.woff2', './quran.json'];
 const TETAP = ['quran.json', 'amiri-quran.woff2']; // jarang berubah: ambil dari simpanan dulu
 
@@ -35,8 +35,9 @@ self.addEventListener('fetch', e => {
     return;
   }
   // Selain itu: ambil versi terbaru dari internet, pakai simpanan saat offline
+  // cache: 'no-cache' = selalu cek ke server (tidak memakai simpanan browser 10 menit dari GitHub Pages)
   e.respondWith(
-    fetch(e.request).then(r => {
+    fetch(new Request(e.request.url, { cache: 'no-cache' })).then(r => {
       if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
       return r;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }))
