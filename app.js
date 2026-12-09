@@ -194,6 +194,27 @@ function toast(m) {
   const t = $('#toast span'); t.textContent = m; t.style.display = 'inline-block';
   clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', Math.max(3000, m.length * 55));
 }
+// ---------- Video panduan (link YouTube, diatur guru di ⚙️ Atur) ----------
+const VIDEO_JUDUL = ['Pasang aplikasi & masuk sebagai murid', 'Mengirim setoran bacaan', 'Hasil penilaian & rekaman perbaikan', 'Simak kelas & rekap kesalahan'];
+const VIDEO_KEY = 'tahsin-video';
+let VIDEO = (() => { try { return JSON.parse(localStorage.getItem(VIDEO_KEY)) || []; } catch (e) { return []; } })();
+const urlAman = u => /^https:\/\/([\w-]+\.)*(youtube\.com|youtu\.be)\//i.test(u || '');
+async function muatVideo() {
+  try {
+    const d = await fb.db.collection('config').doc('publik').get();
+    VIDEO = ((d.exists && d.data().video) || []).filter(v => urlAman(v.url));
+    localStorage.setItem(VIDEO_KEY, JSON.stringify(VIDEO));
+  } catch (e) { }
+  return VIDEO;
+}
+const tombolVideo = (id, cls = 'o') => VIDEO.length ? `<button class="${cls} w100" id="${id}" style="margin-top:10px">📺 Video panduan</button>` : '';
+function sheetVideo() {
+  sheet(`<h2>📺 Video panduan</h2><div class="mu">Tonton berurutan agar mudah dipahami. Video terbuka di YouTube.</div>
+    <div style="margin-top:8px">${VIDEO.map((v, i) => `<a class="row" href="${esc(v.url)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
+      <div class="f0" style="font-size:26px">▶️</div><div class="g"><b>${i + 1}. ${esc(v.judul || 'Video ' + (i + 1))}</b><div class="mu">YouTube</div></div></a>`).join('')}</div>
+    <button class="o w100" id="vTutup" style="margin-top:10px">Tutup</button>`);
+  $('#vTutup').onclick = tutupSheet;
+}
 function sheet(html) { $('#sheetIn').innerHTML = html; $('#sheet').style.display = 'flex'; $('#sheetIn').scrollTop = 0; }
 function tutupSheet() { $('#sheet').style.display = 'none'; $('#sheetIn').innerHTML = ''; }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') tutupSheet(); });
@@ -1257,6 +1278,10 @@ function viewAtur() {
     <div id="gList" style="margin-top:6px"></div>
     ${ME.admin ? `<div class="r" style="margin-top:8px"><div><input id="gNama" placeholder="nama, misal: Ust. Ahmad"></div><div><input id="gEmail" type="email" autocapitalize="none" placeholder="email"></div></div>
     <button class="o w100" id="gAdd" style="margin-top:6px">+ Tambah ustadz/ustadzah</button>` : ''}</div>
+  <div class="c"><h2>📺 Video panduan (YouTube)</h2>
+    <div class="mu">Tempel link YouTube tiap video. Tombol <b>📺 Video panduan</b> muncul di halaman awal aplikasi dan di menu Akun murid. Kosongkan link untuk menyembunyikan videonya.</div>
+    <div id="vList"></div>
+    <div class="r" style="margin-top:8px"><button class="o" id="vAdd">+ Tambah video</button><button id="vSimpan">Simpan video</button></div></div>
   <div class="c"><h2>Identitas kelas</h2>
     <label>Nama kelas / kelompok (muncul di laporan)</label><input id="aKelas" value="${esc(st.kelas)}" placeholder="misal: Husnul Adaa"></div>
   <div class="c"><h2>Aturan nilai</h2>
@@ -1355,6 +1380,28 @@ function viewAtur() {
   };
   $('#aKeluar').onclick = keluar;
   gambarGuru();
+  gambarVideoAtur();
+}
+async function gambarVideoAtur() {
+  const el = $('#vList'); if (!el) return;
+  let rows = [];
+  try { const d = await fb.db.collection('config').doc('publik').get(); rows = (d.exists && d.data().video) || []; } catch (e) { }
+  if (!$('#vList')) return;
+  while (rows.length < VIDEO_JUDUL.length) rows.push({ judul: VIDEO_JUDUL[rows.length], url: '' });
+  const baris = (v, i) => `<div class="vRow" style="border-top:1px solid var(--bd);padding:8px 0;margin-top:6px">
+      <label style="margin-top:0">Judul video ${i + 1}</label><input class="vJ" value="${esc(v.judul || '')}">
+      <label>Link YouTube</label><input class="vU" type="url" inputmode="url" autocapitalize="none" placeholder="https://youtu.be/…" value="${esc(v.url || '')}"></div>`;
+  const gambar = () => { el.innerHTML = rows.map(baris).join(''); };
+  const ambil = () => [...el.querySelectorAll('.vRow')].map(r => ({ judul: r.querySelector('.vJ').value.trim(), url: r.querySelector('.vU').value.trim() }));
+  gambar();
+  $('#vAdd').onclick = () => { rows = ambil(); rows.push({ judul: '', url: '' }); gambar(); };
+  $('#vSimpan').onclick = async () => {
+    const semua = ambil(), salah = semua.find(v => v.url && !urlAman(v.url));
+    if (salah) { toast('Link harus link YouTube (youtube.com atau youtu.be): ' + salah.url); return; }
+    const video = semua.filter(v => v.url);
+    try { await fb.db.collection('config').doc('publik').set({ video }); VIDEO = video; localStorage.setItem(VIDEO_KEY, JSON.stringify(video)); toast(video.length ? `${video.length} video disimpan` : 'Video panduan disembunyikan'); }
+    catch (e) { toast(e.code && e.code.includes('permission') ? 'Gagal: aturan Firebase belum diperbarui (lihat README).' : errTeks(e)); }
+  };
 }
 // Daftar ustadz/ustadzah: guru utama (config.js) + guru tambahan (config/guru)
 function gambarGuru() {
@@ -1405,8 +1452,11 @@ function viewLanding() {
   $('#sub').textContent = 'Husnul Adaa · Setoran & penilaian bacaan Al-Qur\'an';
   say(`<h2>Assalamu'alaikum 👋</h2><div class="mu">Silakan pilih:</div>
     <button class="big2" id="lMurid">🎙️ Saya murid<small>Kirim setoran bacaan & lihat hasil koreksi</small></button>
-    <button class="big2 o" id="lGuru">📝 Saya ustadz/ustadzah<small>Menilai setoran murid</small></button>`);
+    <button class="big2 o" id="lGuru">📝 Saya ustadz/ustadzah<small>Menilai setoran murid</small></button>
+    <div id="lVideo">${tombolVideo('lVid', '')}</div>`);
   $('#lMurid').onclick = () => viewGabung();
+  const pasangV = () => { const el = $('#lVideo'); if (!el) return; el.innerHTML = tombolVideo('lVid', ''); if ($('#lVid')) $('#lVid').onclick = sheetVideo; };
+  pasangV(); muatVideo().then(pasangV);
   $('#lGuru').onclick = viewLoginGuru;
 }
 function viewGabung(pesan) {
@@ -1593,9 +1643,12 @@ function viewAkun() {
   $('#app').innerHTML = `<div class="c"><h2>Akun</h2>
     <div>Nama: <b>${esc(m ? m.nama : '-')}</b></div><div class="mu">${esc(S().kelas || '')}</div>
     <button class="o w100" id="uGanti" style="margin-top:10px">Bukan saya / ganti nama</button>
-    <button class="o w100" id="uKeluar" style="margin-top:8px">Keluar</button></div>
+    <button class="o w100" id="uKeluar" style="margin-top:8px">Keluar</button>
+    <div id="uVideo">${tombolVideo('uVid')}</div></div>
     <div class="c mu">Tips: pasang aplikasi ini di layar utama HP agar mudah dibuka (iPhone: Safari → Bagikan → Tambah ke Layar Utama; Android: Chrome → ⋮ → Install app).</div>`;
   $('#uGanti').onclick = () => { stopAll(); pilihNama(); };
+  const pasangV = () => { const el = $('#uVideo'); if (!el) return; el.innerHTML = tombolVideo('uVid'); if ($('#uVid')) $('#uVid').onclick = sheetVideo; };
+  pasangV(); muatVideo().then(pasangV);
   $('#uKeluar').onclick = () => { if (confirm('Keluar? Untuk masuk lagi perlu kode kelas.')) keluar(); };
 }
 

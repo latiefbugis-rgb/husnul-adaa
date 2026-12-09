@@ -46,6 +46,11 @@ service cloud.firestore {
       allow read: if isGuru() || isMurid();
       allow write: if isGuru();
     }
+    // Link video panduan YouTube: boleh dibaca siapa saja (tampil di halaman awal sebelum login)
+    match /config/publik {
+      allow read: if true;
+      allow write: if isGuru();
+    }
     match /config/guru {
       allow read: if isGuru();
       allow write: if isAdmin();
