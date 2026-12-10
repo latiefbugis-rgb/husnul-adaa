@@ -39,6 +39,7 @@ Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI`
 4. **⚙️ Atur → Kirim undangan ke grup WhatsApp**: pesan berisi link aplikasi dan kode kelas langsung terbuka di WhatsApp.
 5. (Bila ada) **⚙️ Atur → 👥 Ustadz/ustadzah**: tulis nama & email ustadz/ustadzah lain → **+ Tambah**. Mereka lalu membuka aplikasi → **Saya ustadz/ustadzah** → masuk dengan email itu (*Masuk dengan Google*, atau *Daftar akun baru*) → verifikasi email. Mereka bisa menilai semua setoran; hanya guru utama (email di `config.js`) yang bisa menambah/menghapus ustadz. Nama di daftar ini dipakai sebagai tanda tangan laporan dan tampil sebagai *Dinilai oleh …* pada hasil setoran. Email guru tambahan tersimpan di database, tidak di repo publik.
 6. (Opsional) **⚙️ Atur → 📺 Video panduan**: tempel link YouTube video tutorial → **Simpan video**. Tombol **📺 Video panduan** lalu muncul di halaman awal aplikasi (sebelum masuk) dan di menu **👤 Akun** murid.
+7. (Opsional) **⚙️ Atur → 🏷️ Jenis kesalahan tambahan**: tambahkan jenis kesalahan sendiri (misal *Hukum nabr*) beserta tingkat bawaannya. Jenis ini muncul sebagai tombol saat mencatat kesalahan dan ikut dihitung di rekap.
 
 Data dari versi sebelumnya (yang tersimpan di HP) bisa dipindahkan lewat **⚙️ Atur → Pindahkan data lama ke Firebase**. Tombol ini muncul di HP yang menyimpan data lama.
 

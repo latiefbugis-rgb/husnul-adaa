@@ -24,7 +24,7 @@ const PAGE_START = [0,1,8,13,24,32,37,45,56,65,69,77,84,91,96,101,109,113,120,12
 const JUMLAH_HAL = 604, MAKS_HAL = 20; // maksimal 20 halaman per setoran
 
 // Kategori kesalahan. b = bobot bawaan: j = lahn jali (berat), k = lahn khafi (ringan)
-const KATEGORI = [
+const KATEGORI_DASAR = [
   { id: 'makhraj', n: 'Makhraj huruf', b: 'j' },
   { id: 'harakat', n: 'Harakat', b: 'j' },
   { id: 'huruf', n: 'Huruf tertukar / hilang / tambah', b: 'j' },
@@ -38,7 +38,16 @@ const KATEGORI = [
   { id: 'lancar', n: 'Kelancaran', b: 'k' },
   { id: 'lain', n: 'Lainnya', b: 'k' },
 ];
-const katNama = id => (KATEGORI.find(k => k.id === id) || { n: id || '-' }).n;
+// Jenis kesalahan = bawaan + tambahan guru (CONF.katTambah); 'Lainnya' selalu paling akhir.
+// Jenis tambahan yang dihapus tetap disimpan (arsip) agar nama di setoran lama tetap terbaca.
+let KATEGORI = KATEGORI_DASAR, KAT_SEMUA = KATEGORI_DASAR;
+function susunKategori() {
+  const t = (CONF.katTambah || []).filter(k => k && k.id && k.n).map(k => ({ id: k.id, n: k.n, b: k.b === 'j' ? 'j' : 'k', arsip: !!k.arsip }));
+  const dasar = KATEGORI_DASAR.filter(k => k.id !== 'lain'), lain = KATEGORI_DASAR.filter(k => k.id === 'lain');
+  KATEGORI = [...dasar, ...t.filter(k => !k.arsip), ...lain];
+  KAT_SEMUA = [...dasar, ...t, ...lain];
+}
+const katNama = id => (KAT_SEMUA.find(k => k.id === id) || { n: id || '-' }).n;
 const FRASA = {
   makhraj: ['keluarkan dari makhraj yang benar', 'tertukar dengan huruf yang mirip', 'ع dari tengah tenggorokan', 'ح dari tengah tenggorokan, jangan serak', 'ق dari pangkal lidah', 'ض dari sisi lidah', 'ث ذ ظ ujung lidah keluar sedikit'],
   harakat: ['fathah dibaca kasrah', 'kasrah dibaca fathah', 'dhammah kurang bulat', 'sukun dibaca berharakat', 'tasydid belum ditekan'],
@@ -681,10 +690,11 @@ function unduhRekapCsv(ss) {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const per = {};
   ss.forEach(s => { const p = per[s.sid] = per[s.sid] || { nama: namaDari(s), n: 0, total: 0, j: 0, kat: {} }; p.n++; (s.errors || []).forEach(e => { p.total++; if (e.bobot === 'j') p.j++; p.kat[e.kat] = (p.kat[e.kat] || 0) + 1; }); });
-  const rows = [['Nama', 'Setoran dinilai', 'Total kesalahan', 'Jali', 'Khafi', ...KATEGORI.map(k => k.n), 'Paling sering']];
+  const kol = KAT_SEMUA.filter(k => !k.arsip || Object.values(per).some(p => p.kat[k.id]));
+  const rows = [['Nama', 'Setoran dinilai', 'Total kesalahan', 'Jali', 'Khafi', ...kol.map(k => k.n), 'Paling sering']];
   Object.values(per).sort((a, b) => a.nama.localeCompare(b.nama, 'id')).forEach(p => {
     const top = Object.entries(p.kat).sort((a, b) => b[1] - a[1])[0];
-    rows.push([p.nama, p.n, p.total, p.j, p.total - p.j, ...KATEGORI.map(k => p.kat[k.id] || 0), top ? katNama(top[0]) : '']);
+    rows.push([p.nama, p.n, p.total, p.j, p.total - p.j, ...kol.map(k => p.kat[k.id] || 0), top ? katNama(top[0]) : '']);
   });
   unduh('\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n'), `rekap-kesalahan-${today()}.csv`, 'text/csv;charset=utf-8');
 }
@@ -808,7 +818,7 @@ function mulaiGuru(u) {
   judul();
   muatDraft();
   const db = fb.db, gagal = e => toast(errTeks(e));
-  unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = Object.assign(clone(DEFAULT_CONF), d.exists ? d.data() : {}); judul(); }, gagal));
+  unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = Object.assign(clone(DEFAULT_CONF), d.exists ? d.data() : {}); susunKategori(); judul(); }, gagal));
   unsub.push(db.collection('config').doc('guru').onSnapshot(d => { GURU = d.exists ? d.data() : { daftar: [] }; judul(); if (tab === 'atur') viewAtur(); }, gagal));
   unsub.push(db.collection('config').doc('rahasia').onSnapshot(d => { KODE = d.exists ? d.data().kode || '' : ''; if (tab === 'masuk') viewMasuk(); }, gagal));
   unsub.push(db.collection('murid').onSnapshot(s => { MURID = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan(); }, gagal));
@@ -1297,6 +1307,12 @@ function viewAtur() {
     <div class="r" style="margin-top:6px"><button class="o sm" id="aGrAdd">+ Tambah huruf</button><button class="o sm" id="aGrDef">Kembalikan bawaan</button></div>
     <div class="mu" id="aGrInfo" style="margin-top:6px"></div>
     <button class="w100" id="aSimpan" style="margin-top:12px">Simpan pengaturan</button></div>
+  <div class="c"><h2>🏷️ Jenis kesalahan tambahan</h2>
+    <div class="mu">Tambahkan jenis kesalahan sendiri, misal <i>Hukum nabr</i>. Jenis ini muncul sebagai tombol saat mencatat kesalahan (sebelum <b>Lainnya</b>) dan ikut dihitung di rekap. Tingkat bawaan bisa tetap diubah saat mencatat.</div>
+    <div id="kList"></div>
+    <div class="r" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--bd)"><div><input id="kBaru" placeholder="nama jenis, misal: Hukum nabr" maxlength="50"></div>
+      <div class="f0"><select id="kBaruB"><option value="k">Khafi</option><option value="j">Jali</option></select></div></div>
+    <button class="o w100" id="kAdd" style="margin-top:6px">+ Tambah jenis kesalahan</button></div>
   <div class="c"><h2>💾 Ruang penyimpanan audio</h2>
     <div class="mu">Paket gratis Firebase menyediakan sekitar 1 GB. Hapus audio lama secara berkala; nilai & koreksi teks tetap tersimpan.</div>
     <div id="aRuang" class="mu" style="margin-top:6px"></div>
@@ -1335,7 +1351,7 @@ function viewAtur() {
       guru: st.guru || '', kelas: $('#aKelas').value.trim(),
       max: Math.max(1, +$('#aMax').value || 100), jali: Math.max(0, +$('#aJali').value || 0), khafi: Math.max(0, +$('#aKhafi').value || 0), grades: g,
     };
-    try { await fb.db.collection('config').doc('umum').set(baru); CONF = Object.assign(clone(DEFAULT_CONF), baru); toast('Pengaturan disimpan'); } catch (e) { toast(errTeks(e)); }
+    try { await fb.db.collection('config').doc('umum').set(baru, { merge: true }); CONF = Object.assign(CONF, baru); toast('Pengaturan disimpan'); } catch (e) { toast(errTeks(e)); }
   };
   $('#aHitung').onclick = async () => {
     $('#aRuang').textContent = 'Menghitung…';
@@ -1384,6 +1400,44 @@ function viewAtur() {
   $('#aKeluar').onclick = keluar;
   gambarGuru();
   gambarVideoAtur();
+  gambarKatAtur();
+}
+function gambarKatAtur() {
+  const el = $('#kList'); if (!el) return;
+  const daftar = () => (CONF.katTambah || []).map(k => Object.assign({}, k));
+  const simpan = async (baru, pesan) => {
+    try { await fb.db.collection('config').doc('umum').set({ katTambah: baru }, { merge: true }); CONF.katTambah = baru; susunKategori(); toast(pesan); gambarKatAtur(); }
+    catch (e) { toast(errTeks(e)); }
+  };
+  const aktif = daftar().filter(k => !k.arsip);
+  el.innerHTML = aktif.length ? aktif.map(k => `<div class="row"><div class="g"><input class="kN" data-id="${esc(k.id)}" value="${esc(k.n)}" maxlength="50"></div>
+      <select class="kB f0" data-id="${esc(k.id)}" style="width:auto"><option value="k"${k.b !== 'j' ? ' selected' : ''}>Khafi</option><option value="j"${k.b === 'j' ? ' selected' : ''}>Jali</option></select>
+      <button class="o sm f0" data-hapus="${esc(k.id)}">Hapus</button></div>`).join('') + '<button class="w100" id="kSimpan" style="margin-top:6px">Simpan perubahan</button>'
+    : '<div class="mu" style="margin-top:6px">Belum ada jenis tambahan.</div>';
+  const namaDipakai = (n, kecuali) => KATEGORI.some(k => k.id !== kecuali && k.n.toLowerCase() === n.toLowerCase());
+  $('#kAdd').onclick = () => {
+    const n = $('#kBaru').value.trim();
+    if (!n) { toast('Isi nama jenis kesalahan'); return; }
+    if (namaDipakai(n)) { toast('Jenis kesalahan itu sudah ada'); return; }
+    const id = 'x' + Date.now().toString(36);
+    simpan([...daftar(), { id, n, b: $('#kBaruB').value }], `"${n}" ditambahkan`);
+  };
+  if (!aktif.length) return;
+  $('#kSimpan').onclick = () => {
+    const baru = daftar();
+    for (const i of el.querySelectorAll('.kN')) {
+      const n = i.value.trim(), k = baru.find(x => x.id === i.dataset.id);
+      if (!n) { toast('Nama jenis kesalahan tidak boleh kosong'); return; }
+      if (namaDipakai(n, k.id)) { toast(`"${n}" sudah ada`); return; }
+      k.n = n; k.b = el.querySelector(`.kB[data-id="${k.id}"]`).value;
+    }
+    simpan(baru, 'Jenis kesalahan disimpan');
+  };
+  el.querySelectorAll('[data-hapus]').forEach(b => b.onclick = () => {
+    const k = daftar().find(x => x.id === b.dataset.hapus);
+    if (!confirm(`Hapus jenis "${k.n}"? Kesalahan yang sudah tercatat dengan jenis ini tetap tersimpan dan tetap tampil di rekap.`)) return;
+    simpan(daftar().map(x => x.id === k.id ? Object.assign(x, { arsip: true }) : x), `"${k.n}" dihapus`);
+  });
 }
 async function gambarVideoAtur() {
   const el = $('#vList'); if (!el) return;
@@ -1506,7 +1560,7 @@ function jalankanMurid() {
   stopAll();
   const db = fb.db;
   const putus = e => { stopAll(); viewGabung(e && e.code && e.code.includes('permission') ? 'Kode kelas sudah diganti. Masukkan kode yang baru.' : errTeks(e)); };
-  unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = Object.assign(clone(DEFAULT_CONF), d.exists ? d.data() : {}); judulMurid(); }, () => {}));
+  unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = Object.assign(clone(DEFAULT_CONF), d.exists ? d.data() : {}); susunKategori(); judulMurid(); }, () => {}));
   unsub.push(db.collection('murid').onSnapshot(s => { MURID = s.docs.map(d => Object.assign({ id: d.id }, d.data())); judulMurid(); segarkan(); }, putus));
   unsub.push(db.collection('setoran').where('sid', '==', ME.sid).onSnapshot(s => {
     SETORAN = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan();
