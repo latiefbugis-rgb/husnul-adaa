@@ -47,6 +47,37 @@ function susunKategori() {
   KATEGORI = [...dasar, ...t.filter(k => !k.arsip), ...lain];
   KAT_SEMUA = [...dasar, ...t, ...lain];
 }
+// ---------- Tagihan bulanan & masa percobaan ----------
+// Waktu dihitung dalam WIB (UTC+7). Kunci bulan: "202612" = Desember 2026.
+// murid/{sid}: bayar {"202612": true}, bebas (bool), trialMulai (waktu server saat pertama masuk).
+const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const wib = (t = Date.now()) => new Date(t + 7 * 3600e3); // baca dengan getUTC…
+const kunciBulan = d => String(d.getUTCFullYear() * 100 + d.getUTCMonth() + 1);
+const geserBulan = (k, n) => { const d = new Date(Date.UTC(+k.slice(0, 4), +k.slice(4) - 1 + n, 1)); return kunciBulan(d); };
+const namaBulan = k => BULAN[+k.slice(4) - 1] + ' ' + k.slice(0, 4);
+const tsMs = x => !x ? 0 : x.toMillis ? x.toMillis() : +x;
+const fmtJam = t => { const d = wib(t); return `${d.getUTCDate()} ${BULAN[d.getUTCMonth()]} pukul ${String(d.getUTCHours()).padStart(2, '0')}.${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+const rupiah = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+const TAG = () => Object.assign({ aktif: false, nominal: 0, tenggat: 3, trialHari: 3, info: '', wa: '' }, CONF.tagihan || {});
+// s: off | bebas | lunas | tenggat (belum bayar, masih tgl 1–3) | trial | baru (belum pernah masuk) | kunci
+function statusBayar(m, now = Date.now()) {
+  const t = TAG(), w = wib(now), k = kunciBulan(w), byr = (m && m.bayar) || {};
+  if (!t.aktif || !m) return { s: 'off', buka: true, k };
+  if (m.bebas) return { s: 'bebas', buka: true, k };
+  if (byr[k]) return { s: 'lunas', buka: true, k };
+  if (w.getUTCDate() <= t.tenggat && byr[geserBulan(k, -1)]) return { s: 'tenggat', buka: true, k, batas: t.tenggat };
+  const akhir = m.trialMulai ? tsMs(m.trialMulai) + t.trialHari * 864e5 : 0;
+  if (akhir > now) return { s: 'trial', buka: true, k, sampai: akhir };
+  if (!m.trialMulai && !Object.values(byr).some(Boolean)) return { s: 'baru', buka: false, k };
+  return { s: 'kunci', buka: false, k, pernahBayar: Object.values(byr).some(Boolean) };
+}
+function labelBayar(st) {
+  return {
+    bebas: ['🎁 Bebas tagihan', 'mu'], lunas: ['✅ Lunas', 'ok'], tenggat: [`⏳ Belum bayar (batas tgl ${st.batas})`, 'wn'],
+    trial: [`🆓 Percobaan s.d. ${st.sampai ? fmtJam(st.sampai) : ''}`, 'mu'], baru: ['🆕 Belum mulai percobaan', 'mu'], kunci: ['🔒 Terkunci, belum bayar', 'rd'],
+  }[st.s] || ['', ''];
+}
+const tagBayar = st => { const [t, c] = labelBayar(st); return t ? `<span class="tag" style="${c === 'rd' ? 'background:#fde8e6;color:var(--rd)' : c === 'wn' ? 'background:#fff4dc;color:#8a5a00' : c === 'ok' ? 'background:#e3f3ea;color:var(--p)' : ''}">${t}</span>` : ''; };
 const katNama = id => (KAT_SEMUA.find(k => k.id === id) || { n: id || '-' }).n;
 const FRASA = {
   makhraj: ['keluarkan dari makhraj yang benar', 'tertukar dengan huruf yang mirip', 'ع dari tengah tenggorokan', 'ح dari tengah tenggorokan, jangan serak', 'ق dari pangkal lidah', 'ض dari sisi lidah', 'ث ذ ظ ujung lidah keluar sedikit'],
@@ -1170,12 +1201,27 @@ function viewMurid() {
   const list = [...MURID].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
   $('#app').innerHTML = `<div class="c"><div class="r" style="align-items:center"><h2 style="margin:0">Daftar murid (${list.length})</h2><button class="f0 sm" id="mAdd">+ Tambah murid</button></div>
     <div class="mu" style="margin-top:6px">Murid memilih namanya dari daftar ini saat pertama kali masuk dengan kode kelas.</div></div>
+  ${ringkasTagihan(list)}
   <div class="c">${list.length ? list.map(s => { const t = statMurid(s.id); return `<div class="row" data-m="${s.id}" style="cursor:pointer">
-      <div class="g"><b>${esc(s.nama)}</b>${s.kelompok ? ` <span class="tag">${esc(s.kelompok)}</span>` : ''}
+      <div class="g"><b>${esc(s.nama)}</b>${s.kelompok ? ` <span class="tag">${esc(s.kelompok)}</span>` : ''} ${tagBayar(statusBayar(s))}
       <div class="mu">${t.ss.length} penilaian${t.avg != null ? ` · rata-rata ${t.avg} (${esc(huruf(t.avg))})` : ''}${t.last ? ` · terakhir ${fmtTgl(t.last.tanggal)}` : ''}</div></div>
       ${t.last ? `<span class="grade" title="Nilai terakhir">${esc(t.last.huruf)}</span>` : ''}</div>`; }).join('') : '<div class="empty">Belum ada murid. Ketuk <b>+ Tambah murid</b>.</div>'}</div>`;
   $('#mAdd').onclick = () => formMurid(null);
+  if ($('#tgIngat')) $('#tgIngat').onclick = () => {
+    const t = TAG(), k = kunciBulan(wib());
+    const pesan = `Assalamu'alaikum. Pengingat tagihan kelas tahsin ${S().kelas || ''} bulan *${namaBulan(k)}*${t.nominal ? ' sebesar *' + rupiah(t.nominal) + '*' : ''}.\nMohon dibayar paling lambat tanggal ${t.tenggat}. Setelah tanggal itu, aplikasi terkunci sampai pembayaran dikonfirmasi.${t.info ? '\n\n' + t.info : ''}${t.wa ? '\n\nKonfirmasi pembayaran: buka aplikasi → menu 👤 Akun → Konfirmasi pembayaran via WhatsApp.' : ''}\n\nJazākumullāhu khairan 🙏`;
+    window.open('https://wa.me/?text=' + encodeURIComponent(pesan), '_blank');
+  };
   document.querySelectorAll('[data-m]').forEach(r => r.onclick = () => detailMurid(r.dataset.m));
+}
+function ringkasTagihan(list) {
+  if (!TAG().aktif) return '';
+  const n = {}; list.forEach(m => { const s = statusBayar(m).s; n[s] = (n[s] || 0) + 1; });
+  const k = kunciBulan(wib());
+  return `<div class="c"><h2>💳 Tagihan ${namaBulan(k)}</h2>
+    <div class="mu">✅ ${n.lunas || 0} lunas · ⏳ ${n.tenggat || 0} belum bayar · 🔒 ${n.kunci || 0} terkunci · 🆓 ${n.trial || 0} percobaan${n.baru ? ` · 🆕 ${n.baru} belum masuk` : ''}${n.bebas ? ` · 🎁 ${n.bebas} bebas` : ''}</div>
+    <div class="mu" style="margin-top:4px">Ketuk nama murid untuk menandai pembayaran.</div>
+    <button class="o w100" id="tgIngat" style="margin-top:8px">📣 Kirim pengingat tagihan ke grup WhatsApp</button></div>`;
 }
 function formMurid(id, done) {
   const m = id ? student(id) : { nama: '', kelompok: '' };
@@ -1216,9 +1262,11 @@ async function detailMurid(id) {
     ${m.kelompok ? `<div class="mu">${esc(m.kelompok)}</div>` : ''}${menunggu ? `<div class="mu">${menunggu} setoran menunggu dinilai</div>` : ''}
     <div style="margin-top:8px">${t.ss.length ? t.ss.map(s => `<div class="row" data-s="${s.id}" style="cursor:pointer"><div class="g"><b>${esc(bacaanSingkat(s))}</b><div class="mu">${fmtHariTgl(s.tanggal)} · ${(s.errors || []).length} kesalahan${s.audioGuru ? ' · 🎙️' : ''}${s.pStatus ? ' · ' + P_LABEL[s.pStatus] : ''}</div></div><b>${s.nilai}</b><span class="grade">${esc(s.huruf)}</span></div>`).join('') : '<div class="empty">Belum ada penilaian.</div>'}</div>
     ${t.ss.length ? `<details style="margin-top:10px"><summary><b>📊 Rekap kesalahan ${esc(m.nama)}</b></summary><div id="mRekap" style="margin-top:6px">${rekapHtml(t.ss)}</div></details>` : ''}
+    ${TAG().aktif ? `<div id="mBayar" style="margin-top:12px"></div>` : ''}
     <div class="r" style="margin-top:12px"><button class="d f0" id="mDel">Hapus</button><button class="o" id="mEdit">Ubah data</button><button id="mNilai">Nilai sekarang</button></div>
     <button class="o w100" style="margin-top:8px" id="mTutup">Tutup</button>`);
   document.querySelectorAll('#sheetIn [data-s]').forEach(r => r.onclick = () => lihatSetoran(r.dataset.s));
+  gambarBayarMurid(id);
   $('#mTutup').onclick = tutupSheet;
   $('#mEdit').onclick = () => formMurid(id);
   $('#mNilai').onclick = () => {
@@ -1235,6 +1283,29 @@ async function detailMurid(id) {
       tutupSheet(); toast('Murid dihapus');
     } catch (e) { toast(errTeks(e)); }
   };
+}
+
+function gambarBayarMurid(id) {
+  const el = $('#mBayar'), m = student(id); if (!el || !m) return;
+  const st = statusBayar(m), byr = m.bayar || {}, k = kunciBulan(wib());
+  const bulan = [-3, -2, -1, 0, 1].map(n => geserBulan(k, n));
+  el.innerHTML = `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>💳 Pembayaran</b> ${tagBayar(st)}
+    ${m.trialMulai ? `<div class="mu" style="margin-top:4px">Mulai percobaan: ${fmtJam(tsMs(m.trialMulai))}</div>` : ''}
+    <div class="mu" style="margin-top:6px">Ketuk bulan untuk menandai lunas / belum:</div>
+    <div class="chips" id="mbBulan" style="margin-top:4px">${bulan.map(b => `<button data-b="${b}" class="${byr[b] ? 'on' : ''}">${byr[b] ? '✅ ' : ''}${namaBulan(b)}</button>`).join('')}</div>
+    <div class="r" style="margin-top:8px"><button class="o sm" id="mbBebas">${m.bebas ? 'Kenakan tagihan lagi' : '🎁 Bebaskan dari tagihan'}</button>
+      ${m.trialMulai ? '<button class="o sm" id="mbTrial">🔄 Ulangi masa percobaan</button>' : ''}</div></div>`;
+  const simpan = async (data, pesan) => {
+    try { await fb.db.collection('murid').doc(id).update(data); Object.assign(m, data); toast(pesan); gambarBayarMurid(id); }
+    catch (e) { toast(errTeks(e)); }
+  };
+  el.querySelectorAll('[data-b]').forEach(b => b.onclick = () => {
+    const kb = b.dataset.b, baru = Object.assign({}, m.bayar || {});
+    if (baru[kb]) { if (!confirm(`Batalkan tanda lunas ${namaBulan(kb)} untuk ${m.nama}?`)) return; delete baru[kb]; } else baru[kb] = true;
+    simpan({ bayar: baru }, baru[kb] ? `${namaBulan(kb)} ditandai lunas` : `Tanda lunas ${namaBulan(kb)} dibatalkan`);
+  });
+  $('#mbBebas').onclick = () => simpan({ bebas: !m.bebas }, m.bebas ? 'Tagihan berlaku lagi' : `${m.nama} dibebaskan dari tagihan`);
+  if ($('#mbTrial')) $('#mbTrial').onclick = () => { if (confirm(`Ulangi masa percobaan ${TAG().trialHari} hari untuk ${m.nama}? Masa percobaan dimulai lagi saat ia membuka aplikasi.`)) simpan({ trialMulai: firebase.firestore.FieldValue.delete() }, 'Masa percobaan akan dimulai ulang'); };
 }
 
 // ----- Riwayat -----
@@ -1291,6 +1362,15 @@ function viewAtur() {
     <div id="gList" style="margin-top:6px"></div>
     ${ME.admin ? `<div class="r" style="margin-top:8px"><div><input id="gNama" placeholder="nama, misal: Ust. Ahmad"></div><div><input id="gEmail" type="email" autocapitalize="none" placeholder="email"></div></div>
     <button class="o w100" id="gAdd" style="margin-top:6px">+ Tambah ustadz/ustadzah</button>` : ''}</div>
+  <div class="c"><h2>💳 Tagihan bulanan</h2>
+    <div class="mu">Bila aktif: murid baru mendapat masa percobaan gratis, lalu akun terkunci sampai membayar. Tagihan berlaku setiap awal bulan; murid yang sudah membayar bulan lalu masih bisa memakai aplikasi sampai tanggal batas. Tandai pembayaran di menu <b>👥 Murid</b> → ketuk nama murid.</div>
+    <label style="display:flex;align-items:center;gap:10px;margin-top:10px;cursor:pointer;color:var(--tx)"><input type="checkbox" id="tAktif" style="width:20px;height:20px;min-height:0;flex:0 0 auto" ${TAG().aktif ? 'checked' : ''}> <b>Aktifkan tagihan & penguncian akun</b></label>
+    <div class="r"><div><label>Nominal per bulan (Rp)</label><input id="tNom" type="number" inputmode="numeric" value="${TAG().nominal || ''}" placeholder="misal: 100000"></div></div>
+    <div class="r"><div><label>Batas bayar (tanggal)</label><input id="tTenggat" type="number" inputmode="numeric" min="1" max="28" value="${TAG().tenggat}"></div>
+      <div><label>Masa percobaan (hari)</label><input id="tTrial" type="number" inputmode="numeric" min="0" max="30" value="${TAG().trialHari}"></div></div>
+    <label>Cara pembayaran (tampil ke murid)</label><textarea id="tInfo" placeholder="misal: Transfer ke BSI 1234567890 a.n. ...">${esc(TAG().info)}</textarea>
+    <label>Nomor WhatsApp untuk konfirmasi</label><input id="tWa" type="tel" inputmode="tel" value="${esc(TAG().wa)}" placeholder="misal: 0812xxxxxxx">
+    <button class="w100" id="tSimpan" style="margin-top:10px">Simpan pengaturan tagihan</button></div>
   <div class="c"><h2>📺 Video panduan (YouTube)</h2>
     <div class="mu">Tempel link YouTube tiap video. Tombol <b>📺 Video panduan</b> muncul di halaman awal aplikasi dan di menu Akun murid. Kosongkan link untuk menyembunyikan videonya.</div>
     <div id="vList"></div>
@@ -1401,6 +1481,15 @@ function viewAtur() {
   gambarGuru();
   gambarVideoAtur();
   gambarKatAtur();
+  $('#tSimpan').onclick = async () => {
+    const tagihan = {
+      aktif: $('#tAktif').checked, nominal: Math.max(0, Math.round(+$('#tNom').value || 0)),
+      tenggat: Math.min(28, Math.max(1, Math.round(+$('#tTenggat').value || 3))), trialHari: Math.min(30, Math.max(0, Math.round(+$('#tTrial').value || 0))),
+      info: $('#tInfo').value.trim().slice(0, 1000), wa: $('#tWa').value.trim().slice(0, 30),
+    };
+    if (tagihan.aktif && !TAG().aktif && !confirm('Aktifkan tagihan? Murid yang belum ditandai lunas bulan ini akan mendapat masa percobaan saat membuka aplikasi, lalu akunnya terkunci sampai pembayaran ditandai lunas.')) return;
+    try { await fb.db.collection('config').doc('umum').set({ tagihan }, { merge: true }); CONF.tagihan = tagihan; toast('Pengaturan tagihan disimpan'); } catch (e) { toast(errTeks(e)); }
+  };
 }
 function gambarKatAtur() {
   const el = $('#kList'); if (!el) return;
@@ -1556,13 +1645,41 @@ async function pilihNama() {
     catch (e) { toast(errTeks(e)); }
   });
 }
+let SAYA = null, subPenuh = [], mulaiTrial = false;
 function jalankanMurid() {
-  stopAll();
+  stopAll(); stopPenuh();
+  const db = fb.db; SAYA = null; mulaiTrial = false; let confAda = false;
+  const putus = e => { stopAll(); stopPenuh(); viewGabung(e && e.code && e.code.includes('permission') ? 'Kode kelas sudah diganti. Masukkan kode yang baru.' : errTeks(e)); };
+  const cek = () => { if (confAda && SAYA) cekBayar(); };
+  unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = Object.assign(clone(DEFAULT_CONF), d.exists ? d.data() : {}); susunKategori(); confAda = true; judulMurid(); cek(); }, putus));
+  unsub.push(db.collection('murid').doc(ME.sid).onSnapshot(d => {
+    if (!d.exists) { stopAll(); stopPenuh(); return pilihNama(); }
+    SAYA = Object.assign({ id: d.id }, d.data()); cek();
+  }, putus));
+  const tm = setInterval(cek, 60000); unsub.push(() => clearInterval(tm));
+}
+function stopPenuh() { subPenuh.forEach(f => { try { f(); } catch (e) { } }); subPenuh = []; }
+function cekBayar() {
+  const st = statusBayar(SAYA);
+  if (st.s === 'baru') { // pertama kali masuk: mulai masa percobaan (waktu dari server)
+    if (!mulaiTrial) { mulaiTrial = true; fb.db.collection('murid').doc(ME.sid).update({ trialMulai: firebase.firestore.FieldValue.serverTimestamp() }).catch(e => { mulaiTrial = false; toast(errTeks(e)); }); }
+    return;
+  }
+  infoBayar(st);
+  if (!st.buka) { if (subPenuh.length || !$('#kunciBayar')) { stopPenuh(); viewKunci(st); } return; }
+  if (!subPenuh.length) mulaiPenuh();
+}
+function mulaiPenuh() {
   const db = fb.db;
-  const putus = e => { stopAll(); viewGabung(e && e.code && e.code.includes('permission') ? 'Kode kelas sudah diganti. Masukkan kode yang baru.' : errTeks(e)); };
-  unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = Object.assign(clone(DEFAULT_CONF), d.exists ? d.data() : {}); susunKategori(); judulMurid(); }, () => {}));
-  unsub.push(db.collection('murid').onSnapshot(s => { MURID = s.docs.map(d => Object.assign({ id: d.id }, d.data())); judulMurid(); segarkan(); }, putus));
-  unsub.push(db.collection('setoran').where('sid', '==', ME.sid).onSnapshot(s => {
+  const putus = e => {
+    stopPenuh();
+    if (!(e && e.code && e.code.includes('permission'))) return viewGabung(errTeks(e));
+    // Ditolak: kode kelas diganti, atau server menganggap tagihan belum dibayar
+    db.collection('murid').doc(ME.sid).get().then(() => viewKunci(Object.assign(statusBayar(SAYA), { s: 'kunci', buka: false })))
+      .catch(() => { stopAll(); viewGabung('Kode kelas sudah diganti. Masukkan kode yang baru.'); });
+  };
+  subPenuh.push(db.collection('murid').onSnapshot(s => { MURID = s.docs.map(d => Object.assign({ id: d.id }, d.data())); judulMurid(); segarkan(); }, putus));
+  subPenuh.push(db.collection('setoran').where('sid', '==', ME.sid).onSnapshot(s => {
     SETORAN = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan();
   }, putus));
   pasangNav([
@@ -1574,6 +1691,47 @@ function jalankanMurid() {
   keTab(location.hash.includes('s=') ? 'saya' : 'kirim');
   terimaShare();
   bukaDariLink();
+}
+// Pita pengingat di bawah judul (masa percobaan / tagihan belum dibayar)
+function infoBayar(st) {
+  let el = $('#bayarBar');
+  if (!el) { document.querySelector('header').insertAdjacentHTML('afterend', '<div id="bayarBar"></div>'); el = $('#bayarBar'); }
+  const t = TAG(), nominal = t.nominal ? ` (${rupiah(t.nominal)})` : '';
+  const teks = st.s === 'trial' ? `🆓 Masa percobaan gratis sampai <b>${fmtJam(st.sampai)}</b>. Setelah itu, lanjutkan dengan membayar tagihan ${namaBulan(st.k)}${nominal}.`
+    : st.s === 'tenggat' ? `⏳ Tagihan <b>${namaBulan(st.k)}</b>${nominal} belum dibayar. Aplikasi terkunci mulai tanggal ${st.batas + 1} bila belum ada konfirmasi pembayaran.` : '';
+  el.style.cssText = teks ? 'max-width:720px;margin:8px auto 0;padding:9px 12px;border-radius:10px;background:#fff4dc;color:#6b4700;font-size:14px;line-height:1.4' : 'display:none';
+  el.innerHTML = teks ? teks + (st.s !== 'kunci' ? ' <a href="#" id="bbBayar" style="color:inherit;font-weight:600">Cara bayar</a>' : '') : '';
+  if ($('#bbBayar')) $('#bbBayar').onclick = ev => { ev.preventDefault(); sheet(`<h2>💳 Pembayaran</h2>${htmlBayar(st)}<button class="o w100" id="bbTutup" style="margin-top:8px">Tutup</button>`); pasangBayar(st); $('#bbTutup').onclick = tutupSheet; };
+}
+function htmlBayar(st) {
+  const t = TAG();
+  return `<div class="row" style="border:0;padding:4px 0"><div class="g"><div class="mu">Tagihan ${namaBulan(st.k)}</div><b style="font-size:22px">${t.nominal ? rupiah(t.nominal) : '-'}</b></div></div>
+    ${t.info ? `<div style="white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:10px;margin-top:6px">${esc(t.info)}</div>` : ''}
+    ${t.wa ? '<button class="w100" id="byWa" style="margin-top:10px">📤 Konfirmasi pembayaran via WhatsApp</button>' : ''}
+    <div class="mu" style="margin-top:6px">Setelah membayar, kirim bukti transfer ke ustadz/ustadzah. Akun terbuka otomatis begitu pembayaran dikonfirmasi.</div>`;
+}
+function pasangBayar(st) {
+  const t = TAG(), b = $('#byWa'); if (!b) return;
+  b.onclick = () => {
+    const nama = (SAYA || {}).nama || '';
+    const pesan = `Assalamu'alaikum ustadz/ustadzah. Saya *${nama}* (${S().kelas || 'kelas tahsin'}) sudah membayar tagihan *${namaBulan(st.k)}*${t.nominal ? ' sebesar ' + rupiah(t.nominal) : ''}. Berikut bukti transfernya. Mohon dikonfirmasi 🙏`;
+    window.open(`https://wa.me/${String(t.wa).replace(/\D/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(pesan)}`, '_blank');
+  };
+}
+function viewKunci(st) {
+  $('#nav').style.display = 'none';
+  const pertama = st.s === 'kunci' && !st.pernahBayar && SAYA && SAYA.trialMulai;
+  $('#app').innerHTML = `<div class="c" id="kunciBayar" style="border-color:var(--rd)">
+    <h2>🔒 Akun terkunci</h2>
+    <div>${pertama ? `Masa percobaan gratis Anda sudah selesai. Jazākumullāhu khairan sudah mencoba belajar bersama kami 🙏<br><br>Bila ingin <b>melanjutkan</b>, silakan bayar tagihan bulan ini. Pembayaran menjadi tanda Anda lanjut belajar.`
+      : `Tagihan bulan <b>${namaBulan(st.k)}</b> belum dibayar. Akun akan terbuka kembali setelah pembayaran dikonfirmasi ustadz/ustadzah.`}</div>
+    <div style="margin-top:10px">${htmlBayar(st)}</div></div>
+  <div class="c"><div class="mu">Masuk dengan nama: <b>${esc((SAYA || {}).nama || '')}</b></div>
+    <button class="o w100" id="kbGanti" style="margin-top:8px">Bukan saya / ganti nama</button>
+    <button class="o w100" id="kbKeluar" style="margin-top:8px">Keluar</button></div>`;
+  pasangBayar(st);
+  $('#kbGanti').onclick = () => { stopAll(); stopPenuh(); pilihNama(); };
+  $('#kbKeluar').onclick = () => { if (confirm('Keluar? Untuk masuk lagi perlu kode kelas.')) keluar(); };
 }
 function judulMurid() { const m = student(ME.sid); $('#sub').textContent = `${S().kelas || 'Husnul Adaa'} · ${m ? m.nama : ''}`; }
 let kunciTerakhir = null;
@@ -1704,6 +1862,8 @@ function viewAkun() {
     <div id="uVideo">${tombolVideo('uVid')}</div></div>
     <div class="c mu">Tips: pasang aplikasi ini di layar utama HP agar mudah dibuka (iPhone: Safari → Bagikan → Tambah ke Layar Utama; Android: Chrome → ⋮ → Install app).</div>`;
   $('#uGanti').onclick = () => { stopAll(); pilihNama(); };
+  const st = statusBayar(SAYA);
+  if (st.s !== 'off') { $('#app').firstElementChild.insertAdjacentHTML('beforeend', `<div style="margin-top:12px;border-top:1px solid var(--bd);padding-top:10px"><b>💳 Pembayaran</b><div style="margin-top:4px">${tagBayar(st)}</div>${st.s === 'bebas' || st.s === 'lunas' ? '' : htmlBayar(st)}</div>`); pasangBayar(st); }
   const pasangV = () => { const el = $('#uVideo'); if (!el) return; el.innerHTML = tombolVideo('uVid'); if ($('#uVid')) $('#uVid').onclick = sheetVideo; };
   pasangV(); muatVideo().then(pasangV);
   $('#uKeluar').onclick = () => { if (confirm('Keluar? Untuk masuk lagi perlu kode kelas.')) keluar(); };
@@ -1784,7 +1944,7 @@ async function cekGuru(u) {
   } catch (e) { }
   bukan();
 }
-function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; }
+function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; if (typeof stopPenuh === 'function') stopPenuh(); const bb = document.getElementById('bayarBar'); if (bb) bb.remove(); }
 function keluar() {
   stopAll(); MURID = []; SETORAN = []; KELAS = null; clearTimeout(toast.h); $('#toast span').style.display = 'none'; ROLE = null; ME = {}; kirim = null; kirimAudio = null;
   localStorage.removeItem(KIRIM_KEY);

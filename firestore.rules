@@ -42,6 +42,23 @@ service cloud.firestore {
         || !(get(/databases/$(database)/documents/setoran/$(t)).data.get('pStatus', '') in ['menunggu', 'ulang']);
     }
 
+    // Tagihan bulanan (config/umum.tagihan). Murid boleh memakai aplikasi bila: tagihan tidak aktif,
+    // dibebaskan, sudah lunas bulan ini (murid/{sid}.bayar["202612"]), masih tanggal 1..tenggat dan
+    // lunas bulan lalu, atau masih dalam masa percobaan sejak trialMulai. Waktu dihitung dalam WIB.
+    function bolehPakai() {
+      let t = get(/databases/$(database)/documents/config/umum).data.get('tagihan', {});
+      let m = get(/databases/$(database)/documents/murid/$(sidSaya())).data;
+      let byr = m.get('bayar', {});
+      let w = request.time + duration.value(7, 'h');
+      let lalu = w - duration.value(w.day(), 'd');
+      return t.get('aktif', false) != true
+        || m.get('bebas', false) == true
+        || byr.get(string(w.year() * 100 + w.month()), false) == true
+        || (w.day() <= t.get('tenggat', 3) && byr.get(string(lalu.year() * 100 + lalu.month()), false) == true)
+        || ('trialMulai' in m && request.time < m.trialMulai + duration.value(int(t.get('trialHari', 3)) * 24, 'h'));
+    }
+    function muridAktif() { return isMurid() && bolehPakai(); }
+
     match /config/umum {
       allow read: if isGuru() || isMurid();
       allow write: if isGuru();
@@ -72,14 +89,21 @@ service cloud.firestore {
     }
 
     match /murid/{id} {
-      allow read: if isGuru() || isMurid();
-      allow write: if isGuru();
+      // Murid yang terkunci tetap bisa membaca datanya sendiri (melihat status tagihan),
+      // dan daftar nama ketika memilih nama (sid masih kosong)
+      allow read: if isGuru() || (isMurid() && (sidSaya() == '' || id == sidSaya() || bolehPakai()));
+      allow create, delete: if isGuru();
+      // Murid hanya boleh mencatat awal masa percobaannya sendiri, sekali, dengan waktu server
+      allow update: if isGuru() || (isMurid() && id == sidSaya()
+        && !('trialMulai' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trialMulai'])
+        && request.resource.data.trialMulai == request.time);
     }
 
     match /setoran/{id} {
       // murid membaca setorannya sendiri, dan setoran teman yang sudah dinilai (menu Simak kelas)
-      allow read: if isGuru() || (isMurid() && (resource.data.sid == sidSaya() || resource.data.dinilai > 0));
-      allow create: if isGuru() || (isMurid()
+      allow read: if isGuru() || (muridAktif() && (resource.data.sid == sidSaya() || resource.data.dinilai > 0));
+      allow create: if isGuru() || (muridAktif()
         && request.resource.data.sid == sidSaya()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'baru'
@@ -89,7 +113,7 @@ service cloud.firestore {
         && !('errors' in request.resource.data)
         && !('nilai' in request.resource.data));
       // Murid hanya boleh menambah satu rekaman perbaikan ketika diminta (status menunggu/ulang)
-      allow update: if isGuru() || (isMurid()
+      allow update: if isGuru() || (muridAktif()
         && resource.data.sid == sidSaya()
         && resource.data.get('pStatus', null) in ['menunggu', 'ulang']
         && request.resource.data.pStatus == 'masuk'
@@ -100,8 +124,8 @@ service cloud.firestore {
 
     // Audio disimpan sebagai potongan (maks ~700 KB per dokumen)
     match /audio/{aid} {
-      allow read: if isGuru() || isMurid();
-      allow create: if isGuru() || (isMurid()
+      allow read: if isGuru() || muridAktif();
+      allow create: if isGuru() || (muridAktif()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.sid == sidSaya()
         && request.resource.data.size <= 16000000);
@@ -109,8 +133,8 @@ service cloud.firestore {
       allow update: if false;
 
       match /potong/{i} {
-        allow read: if isGuru() || isMurid();
-        allow create, delete: if isGuru() || (isMurid() && get(/databases/$(database)/documents/audio/$(aid)).data.uid == request.auth.uid);
+        allow read: if isGuru() || muridAktif();
+        allow create, delete: if isGuru() || (muridAktif() && get(/databases/$(database)/documents/audio/$(aid)).data.uid == request.auth.uid);
         allow update: if false;
       }
     }
