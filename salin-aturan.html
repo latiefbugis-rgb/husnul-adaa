@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salin aturan Firebase · Catatan Tahsin</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f5f1e8; color: #1f2a24; margin: 0; padding: 16px; }
+  .c { max-width: 640px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p, li { line-height: 1.5; }
+  button, a.b { display: block; width: 100%; box-sizing: border-box; text-align: center; font: inherit; font-weight: 600; font-size: 17px; padding: 14px; border-radius: 12px; border: 0; margin-top: 10px; cursor: pointer; text-decoration: none; }
+  button { background: #0f6b57; color: #fff; }
+  a.b { background: #fff; color: #0f6b57; border: 1.5px solid #0f6b57; }
+  button:disabled { opacity: .6; }
+  #st { margin-top: 10px; font-weight: 600; min-height: 1.5em; }
+  textarea { width: 100%; box-sizing: border-box; height: 180px; margin-top: 12px; font: 12px/1.4 ui-monospace, monospace; border: 1px solid #ddd; border-radius: 10px; padding: 8px; }
+  .mu { color: #6b746f; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="c">
+  <h1>📋 Salin aturan Firebase</h1>
+  <p class="mu">Untuk guru utama aplikasi Catatan Tahsin.</p>
+  <button id="salin" disabled>Memuat aturan…</button>
+  <div id="st"></div>
+  <a class="b" href="https://console.firebase.google.com/project/husnul-adaa/firestore/rules" target="_blank" rel="noopener">🔥 Buka Firebase Console → Rules</a>
+  <ol>
+    <li>Ketuk <b>Salin semua aturan</b> di atas.</li>
+    <li>Ketuk <b>Buka Firebase Console → Rules</b>.</li>
+    <li>Di editor aturan: tekan lama → <b>Select All</b> (Pilih semua) → <b>Paste</b> (Tempel). Isi lama harus terganti semua.</li>
+    <li>Ketuk <b>Publish</b>.</li>
+  </ol>
+  <p class="mu">Bila tombol salin tidak berhasil, isi aturan ada di kotak di bawah ini. Ketuk kotaknya: semua teks langsung terpilih, lalu pilih <b>Salin</b>.</p>
+  <textarea id="isi" readonly></textarea>
+</div>
+<script>
+  const btn = document.getElementById('salin'), st = document.getElementById('st'), isi = document.getElementById('isi');
+  fetch('firestore.rules?v=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => {
+    isi.value = t; btn.disabled = false; btn.textContent = '📋 Salin semua aturan';
+  }).catch(() => { btn.textContent = 'Gagal memuat. Periksa internet lalu muat ulang halaman.'; });
+  const pilih = () => { isi.focus(); isi.select(); isi.setSelectionRange(0, isi.value.length); };
+  isi.addEventListener('focus', pilih); isi.addEventListener('click', pilih);
+  btn.onclick = async () => {
+    try { await navigator.clipboard.writeText(isi.value); }
+    catch (e) { pilih(); if (!document.execCommand('copy')) { st.textContent = 'Tidak bisa menyalin otomatis. Pakai kotak di bawah.'; st.style.color = '#b3261e'; return; } }
+    st.textContent = `✅ Tersalin (${isi.value.split('\n').length} baris). Sekarang buka Firebase Console.`; st.style.color = '#0f6b57';
+  };
+</script>
+</body>
+</html>
