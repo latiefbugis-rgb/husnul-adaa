@@ -139,11 +139,11 @@ Catatan: Perbanyak latihan.
 | `index.html`, `app.js` | Tampilan & cara kerja aplikasi |
 | `config.js` | Pengaturan Firebase & email guru (diisi sendiri) |
 | `firestore.rules` | Aturan keamanan database (ditempel di Firebase Console) |
-| `quran.json`, `amiri-quran.woff2` | Teks & huruf Al-Qur'an |
+| `quran.json`, `scheherazade-new.woff2` | Teks & huruf Al-Qur'an |
 | `sw.js`, `manifest.json`, `icon-*.png` | Supaya bisa dipasang di HP dan menerima voice note yang dibagikan (Android) |
 
 ## Sumber
 
 - Teks Al-Qur'an: Rasm Utsmani riwayat Hafs dari *The Noble Qur'an Encyclopedia* (quranenc.com) melalui proyek [quran-json](https://github.com/risan/quran-json), lisensi CC BY-SA 4.0.
 - Pembagian halaman Mushaf Madinah: [quran-meta](https://www.npmjs.com/package/quran-meta) (MIT).
-- Huruf: [Amiri Quran](https://github.com/aliftype/amiri), SIL Open Font License (`LICENSE-font.txt`).
+- Huruf: [Scheherazade New](https://software.sil.org/scheherazade/) dari SIL, SIL Open Font License (`LICENSE-font.txt`).

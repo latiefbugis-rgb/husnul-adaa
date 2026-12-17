@@ -320,9 +320,39 @@ async function muatAudio(m) {
   const ref = fb.db.collection('audio').doc(m.id);
   const parts = await Promise.all(Array.from({ length: m.n }, (_, i) => ref.collection('potong').doc(String(i)).get()));
   if (parts.some(p => !p.exists)) throw new Error('Audio belum lengkap terunggah');
-  const url = URL.createObjectURL(new Blob(parts.map(p => p.data().d.toUint8Array()), { type: m.type }));
+  const asli = new Blob(parts.map(p => p.data().d.toUint8Array()), { type: m.type });
+  // Ubah ke WAV agar durasi tepat dan tidak melompat saat diputar/digeser (terutama di iPhone);
+  // bila gagal, pakai file aslinya.
+  let wav = null;
+  try { wav = await keWav(asli); } catch (e) { }
+  const url = URL.createObjectURL(wav || asli);
   AUDIO_CACHE.set(m.id, url);
   return url;
+}
+async function keWav(blob) {
+  const AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC || !OAC || blob.size > 16e6) return null;
+  const data = await blob.arrayBuffer();
+  const ac = new AC();
+  let buf;
+  try { buf = await new Promise((res, rej) => { const p = ac.decodeAudioData(data, res, rej); if (p && p.then) p.then(res, rej); }); }
+  finally { try { ac.close(); } catch (e) { } }
+  if (!buf || !buf.duration || buf.duration > 20 * 60) return null;
+  // satu saluran (mono), 24 kHz: cukup jernih untuk suara bacaan, ukuran tetap wajar
+  const sr = 24000, len = Math.ceil(buf.duration * sr);
+  let pcm;
+  try {
+    const oac = new OAC(1, len, sr), src = oac.createBufferSource();
+    src.buffer = buf; src.connect(oac.destination); src.start(0);
+    pcm = (await new Promise((res, rej) => { const p = oac.startRendering(); if (p && p.then) p.then(res, rej); else oac.oncomplete = e => res(e.renderedBuffer); })).getChannelData(0);
+  } catch (e) { return null; }
+  const out = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const tulis = (o, t) => [...t].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  tulis(0, 'RIFF'); out.setUint32(4, 36 + pcm.length * 2, true); tulis(8, 'WAVE'); tulis(12, 'fmt ');
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true); out.setUint32(24, sr, true);
+  out.setUint32(28, sr * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); tulis(36, 'data'); out.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+  return new Blob([out], { type: 'audio/wav' });
 }
 async function hapusAudio(id) {
   if (!id) return;
@@ -1403,7 +1433,7 @@ function viewAtur() {
     <button class="o w100" id="aExp">⬇️ Unduh cadangan data (tanpa audio)</button>
     ${adaLama ? `<div class="mu" style="margin-top:10px">Ada data dari versi sebelumnya di HP ini: ${(lama.students || []).length} murid, ${lama.sessions.length} penilaian.</div><button class="w100" id="aLama" style="margin-top:6px">⬆️ Pindahkan data lama ke Firebase</button>` : ''}</div>
   <div class="c"><h2>Akun</h2><div class="mu">Masuk sebagai ${esc(ME.email)}</div><button class="o w100" id="aKeluar" style="margin-top:8px">Keluar</button></div>
-  <div class="c mu" style="font-size:12px">Teks Al-Qur'an: Rasm Utsmani riwayat Hafs dari <i>The Noble Qur'an Encyclopedia</i> (quranenc.com) melalui proyek quran-json (CC BY-SA 4.0). Pembagian halaman Mushaf Madinah: quran-meta (MIT). Huruf: Amiri Quran (SIL Open Font License).</div>`;
+  <div class="c mu" style="font-size:12px">Teks Al-Qur'an: Rasm Utsmani riwayat Hafs dari <i>The Noble Qur'an Encyclopedia</i> (quranenc.com) melalui proyek quran-json (CC BY-SA 4.0). Pembagian halaman Mushaf Madinah: quran-meta (MIT). Huruf: Scheherazade New dari SIL (SIL Open Font License).</div>`;
   const gInfo = () => {
     const rows = [...document.querySelectorAll('#aGr tr')].map(tr => ({ h: tr.querySelector('.gH').value.trim(), min: +tr.querySelector('.gMin').value })).filter(g => g.h).sort((a, b) => b.min - a.min);
     const max = +$('#aMax').value || 100;
