@@ -133,9 +133,17 @@ const tglDari = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.ge
 // ---------- Teks Al-Qur'an, halaman & surah ----------
 let Q = null, CUM = null; // CUM[s] = jumlah ayat sebelum surah s
 let quranP = null;
+// quran.json memakai pengodean huruf KFGQPC: U+0657/U+065E/U+0656 adalah tanwin fath/dhamm/kasr "terbuka"
+// (idgham/ikhfa). Untuk tampilan diubah ke kode Unicode baku (U+08F0..08F2); untuk teks WhatsApp/Excel
+// ke tanwin biasa agar terbaca di semua HP.
+const AR_BAKU = { '\u0657': '\u08F0', '\u065E': '\u08F1', '\u0656': '\u08F2' };
+const AR_POLOS = { '\u0657': '\u064B', '\u065E': '\u064C', '\u0656': '\u064D', '\u08F0': '\u064B', '\u08F1': '\u064C', '\u08F2': '\u064D' };
+const arBaku = t => String(t || '').replace(/[\u0656\u0657\u065E]/g, c => AR_BAKU[c]);
+const arPolos = t => String(t || '').replace(/[\u0656\u0657\u065E\u08F0-\u08F2]/g, c => AR_POLOS[c]);
 function quran() {
   if (Q) return Promise.resolve(Q);
   return quranP ||= fetch('quran.json').then(r => { if (!r.ok) throw new Error('Teks Al-Qur\'an tidak bisa dimuat'); return r.json(); }).then(q => {
+    q.forEach(su => su.verses.forEach(v => { v.text = arBaku(v.text); }));
     CUM = [0, 0];
     for (let s = 1; s <= 114; s++) CUM[s + 1] = CUM[s] + q[s - 1].total_verses;
     return Q = q;
@@ -554,7 +562,7 @@ function daftarKesalahanHtml(errs) {
   if (!errs || !errs.length) return '<div class="empty">Tidak ada kesalahan. MasyaAllah 🌟</div>';
   return urutKesalahan(errs).map((e, i) => `<div class="er" data-e="${e.id}">
     <div class="no">${i + 1}.</div>
-    <div class="g">${e.q ? `<div class="q ar">${esc(e.q)}</div>` : ''}
+    <div class="g">${e.q ? `<div class="q ar">${esc(arBaku(e.q))}</div>` : ''}
       <div style="font-size:14px"><b>${esc(katNama(e.kat))}</b> <span class="tag ${e.bobot}">${e.bobot === 'j' ? 'Jali' : 'Khafi'}</span> <span class="tag">${esc(lokasi(e))}</span></div>
       ${e.catatan ? `<div class="mu">➜ ${esc(e.catatan)}</div>` : ''}
     </div>
@@ -578,7 +586,7 @@ function laporan(r) {
       const s = e.ws.length ? parseK(e.ws[0])[0] : 0;
       if (s !== grup) { grup = s; L.push(s ? `_QS ${surahNama(s)}_` : '_Umum_'); }
       L.push(`${i + 1}. ${e.ws.length ? '[' + ayatSaja(e) + '] ' : ''}${katNama(e.kat)} – ${e.bobot === 'j' ? 'jali' : 'khafi'} −${e.poin}`);
-      if (e.q) L.push('    ' + e.q);
+      if (e.q) L.push('    ' + arPolos(e.q));
       if (e.catatan) L.push('    ➜ ' + e.catatan);
     });
     const hit = {};
@@ -741,10 +749,10 @@ function rekapHtml(list, opsi = {}) {
         <div class="rk-bar"><i style="width:${Math.max(3, arr.length * 100 / max)}%"></i></div></summary>
         ${[...arr].sort((a, b) => (b.s.tanggal + b.s.dibuat).localeCompare(a.s.tanggal + a.s.dibuat)).slice(0, 50).map(e => `<div class="rk-i" data-s="${e.s.id}">
           <div class="mu">${opsi.nama ? `<b style="color:var(--tx)">${esc(namaDari(e.s))}</b> · ` : ''}${fmtTgl(e.s.tanggal)} · ${esc(lokasi(e))} · ${e.bobot === 'j' ? 'jali' : 'khafi'}</div>
-          ${e.q ? `<div class="ar" style="font-size:22px">${esc(e.q)}</div>` : ''}${e.catatan ? `<div class="mu">➜ ${esc(e.catatan)}</div>` : ''}</div>`).join('')}
+          ${e.q ? `<div class="ar" style="font-size:22px">${esc(arBaku(e.q))}</div>` : ''}${e.catatan ? `<div class="mu">➜ ${esc(e.catatan)}</div>` : ''}</div>`).join('')}
         ${arr.length > 50 ? '<div class="mu">… dan lainnya</div>' : ''}</details>`).join('') : '<div class="empty">Tidak ada kesalahan tercatat. MasyaAllah 🌟</div>'}
     ${nol.length && urut.length ? `<div class="mu" style="margin-top:8px">Belum pernah salah: ${nol.map(esc).join(', ')}.</div>` : ''}
-    ${topKata.length ? `<h2 style="margin-top:14px">Kata yang paling sering salah</h2>${topKata.map(x => `<div class="row"><div class="g"><div class="ar" style="font-size:22px">${esc(x.q)}</div><div class="mu">${esc(x.lok)}</div></div><b>${x.n}×</b></div>`).join('')}` : ''}`;
+    ${topKata.length ? `<h2 style="margin-top:14px">Kata yang paling sering salah</h2>${topKata.map(x => `<div class="row"><div class="g"><div class="ar" style="font-size:22px">${esc(arBaku(x.q))}</div><div class="mu">${esc(x.lok)}</div></div><b>${x.n}×</b></div>`).join('')}` : ''}`;
 }
 function bindRekap(root) { root.querySelectorAll('.rk-i[data-s]').forEach(x => x.onclick = () => lihatSetoran(x.dataset.s)); }
 function unduhRekapCsv(ss) {
@@ -1107,7 +1115,7 @@ function bukaKesalahan(pre) {
   let bobotManual = lama;
   sheet(`<h2>${lama ? 'Ubah kesalahan' : 'Catat kesalahan'}</h2>
     <div class="mu">${esc(lokasi(e))}</div>
-    ${e.ws.length || e.q ? `<label>Kutipan kata</label><input id="eQ" class="ar" dir="rtl" style="font-size:24px;min-height:52px" value="${esc(e.q)}">` : ''}
+    ${e.ws.length || e.q ? `<label>Kutipan kata</label><input id="eQ" class="ar" dir="rtl" style="font-size:24px;min-height:52px" value="${esc(arBaku(e.q))}">` : ''}
     <label>Jenis kesalahan</label>
     <div class="chips" id="eKat">${KATEGORI.map(k => `<button data-k="${k.id}" class="${e.kat === k.id ? 'on' : ''}">${esc(k.n)}</button>`).join('')}</div>
     <label>Tingkat kesalahan</label>
@@ -1369,7 +1377,7 @@ function unduhCsv(ss) {
     const m = student(s.sid) || {}, errs = s.errors || [];
     rows.push([hariDari(s.tanggal), s.tanggal, namaDari(s), m.kelompok || '', s.mode === 'hal' ? rentang(s.h1, s.h2) : '', segTeks(s).join(', '), errs.length,
       errs.filter(e => e.bobot === 'j').length, errs.filter(e => e.bobot !== 'j').length, s.nilai, s.huruf, P_LABEL[s.pStatus] || '',
-      urutKesalahan(errs).map(e => `${e.ws.length ? lokasi(e) + ' ' : ''}${e.q ? e.q + ' ' : ''}[${katNama(e.kat)}]${e.catatan ? ' ' + e.catatan : ''}`).join(' | '), s.catatan]);
+      urutKesalahan(errs).map(e => `${e.ws.length ? lokasi(e) + ' ' : ''}${e.q ? arPolos(e.q) + ' ' : ''}[${katNama(e.kat)}]${e.catatan ? ' ' + e.catatan : ''}`).join(' | '), s.catatan]);
   });
   unduh('﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), `rekap-tahsin-${today()}.csv`, 'text/csv;charset=utf-8');
 }
