@@ -394,6 +394,27 @@ function isiPemutar(root) {
     }).catch(e => { el.querySelector('.isi').textContent = 'Audio tidak bisa dimuat: ' + errTeks(e); delete el.dataset.ok; });
   });
 }
+// Penjelasan bila mikrofon tidak bisa dipakai, sesuai jenis HP
+function bantuanMikrofon(e) {
+  const n = (e && e.name) || '', ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const sibuk = n === 'NotReadableError' || n === 'AbortError' || n === 'TrackStartError';
+  const tidakAda = n === 'NotFoundError' || n === 'DevicesNotFoundError';
+  const langkah = ios ? `<ol style="padding-left:20px;line-height:1.6;margin:6px 0">
+      <li>Pastikan tidak sedang telepon / video call (WhatsApp, Zoom, dll.), lalu coba lagi.</li>
+      <li>Buka <b>Pengaturan</b> iPhone → <b>Safari</b> → gulir ke <b>Mikrofon</b> → pilih <b>Tanya</b> atau <b>Izinkan</b>.</li>
+      <li>Bila memakai Safari: ketuk ikon <b>aA</b> di kolom alamat → <b>Pengaturan Situs Web</b> → <b>Mikrofon</b> → <b>Izinkan</b>.</li>
+      <li>Tutup aplikasi sepenuhnya (geser ke atas dari daftar aplikasi), buka lagi, lalu ketuk <b>Rekam suara</b> dan pilih <b>Izinkan</b>.</li></ol>`
+    : `<ol style="padding-left:20px;line-height:1.6;margin:6px 0">
+      <li>Pastikan tidak sedang telepon / video call, lalu coba lagi.</li>
+      <li>Di Chrome: ketuk ikon gembok/⚙️ di kiri alamat situs → <b>Izin</b> → <b>Mikrofon</b> → <b>Izinkan</b>.</li>
+      <li>Bila aplikasi dipasang di layar utama: tekan lama ikonnya → <b>Info aplikasi</b> → <b>Izin</b> → <b>Mikrofon</b> → <b>Izinkan</b>.</li></ol>`;
+  sheet(`<h2>🎙️ Mikrofon tidak bisa dipakai</h2>
+    <div>${tidakAda ? 'HP/perangkat ini tidak menemukan mikrofon.' : sibuk ? 'Mikrofon sedang dipakai aplikasi lain (misalnya telepon atau video call).' : 'Aplikasi belum diberi izin memakai mikrofon, atau mikrofon sedang dipakai aplikasi lain.'}</div>
+    ${tidakAda ? '' : langkah}
+    <div class="mu">Sebagai gantinya, Anda juga bisa merekam dengan aplikasi lain (misalnya voice note WhatsApp), lalu memakai <b>📂 Pilih file suara</b>.</div>
+    <button class="w100" id="mikOk" style="margin-top:12px">Mengerti</button>`);
+  $('#mikOk').onclick = tutupSheet;
+}
 // Perekam: rekam langsung (voice note) atau pilih file suara
 function pasangPerekam(el, { blob, onBlob, label }) {
   let rec = null, stream = null, mulai = 0, jam = null, url = null;
@@ -419,7 +440,7 @@ function pasangPerekam(el, { blob, onBlob, label }) {
   };
   const mulaiRekam = async () => {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { toast('Izin mikrofon ditolak. Izinkan mikrofon untuk situs ini di pengaturan browser.'); return; }
+    catch (e) { bantuanMikrofon(e); return; }
     const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
     const parts = [];
     try { rec = new MediaRecorder(stream, Object.assign({ audioBitsPerSecond: 48000 }, mime ? { mimeType: mime } : {})); }
