@@ -2096,7 +2096,12 @@ function keluar() {
   fb.db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
   // Link progres peserta kelas huruf: halaman baca saja, tanpa login
   const tokenProgres = new URLSearchParams(location.search).get('progres');
-  if (tokenProgres) return hViewProgres(tokenProgres.replace(/[^a-z0-9]/g, '').slice(0, 40));
+  if (tokenProgres) {
+    // huruf.js dimuat setelah app.js: tunggu sampai semua skrip siap
+    const buka = () => hViewProgres(tokenProgres.replace(/[^a-z0-9]/g, '').slice(0, 40));
+    if (typeof hViewProgres === 'function') buka(); else document.addEventListener('DOMContentLoaded', buka);
+    return;
+  }
   fb.auth.onAuthStateChanged(u => {
     stopAll(); tutupSheet();
     // Link setoran / voice note yang dibagikan langsung ke kelas tahsin; selain itu tampilkan pilihan kelas
