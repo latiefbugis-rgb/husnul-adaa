@@ -46,6 +46,16 @@ Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI`
 
 Data dari versi sebelumnya (yang tersimpan di HP) bisa dipindahkan lewat **⚙️ Atur → Pindahkan data lama ke Firebase**. Tombol ini muncul di HP yang menyimpan data lama.
 
+## Fitur 🔤 Kualitas Huruf
+Guru bisa berpindah fitur lewat tombol di kanan atas (**📖 Tahsin ▾ / 🔤 Huruf ▾**). Fitur **Kualitas Huruf** menilai makhraj & sifat setiap huruf hijaiyah per peserta (peserta & kelasnya terpisah dari murid tahsin):
+- **👥 Peserta**: buat kelas (folder), tambah peserta, lalu ketuk peserta untuk melihat kisi 28 huruf dan progresnya.
+- Ketuk huruf: status *huruf tunggal* dan *dalam kata* (belum dinilai / perlu latihan / dikuasai), kualitas penyebutan (%), catatan, penjelasan makhraj & sifat, serta latihan (harakat, tanwin, sukun, tasydid, mad, pembeda huruf mirip, dan kata dari Al-Fatihah & Juz 30).
+- **⚡ Tandai cepat**: ketuk huruf langsung mengubah statusnya.
+- **⬇️ Unduh rekap**: tabel Excel/CSV per kelas.
+- **📖 Materi huruf**: rujukan makhraj, sifat, dan latihan semua huruf.
+
+Fitur ini memakai koleksi `hKelas` dan `hPeserta`; pasang ulang `firestore.rules` agar bisa dipakai.
+
 ## Alur pakai
 
 ### Alur setoran

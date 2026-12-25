@@ -139,6 +139,15 @@ service cloud.firestore {
       }
     }
 
+    // ===== Fitur Kualitas Huruf (huruf.js) =====
+    // Kelas & peserta penilaian makhraj/sifat huruf, terpisah dari murid tahsin. Hanya guru.
+    match /hKelas/{id} {
+      allow read, write: if isGuru();
+    }
+    match /hPeserta/{id} {
+      allow read, write: if isGuru();
+    }
+
     // ===== Aplikasi Ujian Bacaan (folder ujian/) =====
     // Datanya terpisah dari Catatan Tahsin: semua koleksinya berawalan "ujian".
     // Peserta: perangkat (login anonim) yang membuka link ujian berisi kode yang masih berlaku

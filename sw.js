@@ -1,7 +1,7 @@
 // Service worker Catatan Tahsin: aplikasi bisa dipasang di HP, tampilan tetap terbuka saat offline,
 // dan menerima voice note yang dibagikan dari WhatsApp (Android).
-const CACHE = 'tahsin-v10';
-const FILES = ['./', './index.html', './app.js', './config.js', './manifest.json', './icon-192.png', './icon-512.png', './scheherazade-new.woff2', './quran.json'];
+const CACHE = 'tahsin-v11';
+const FILES = ['./', './index.html', './app.js', './huruf.js', './config.js', './manifest.json', './icon-192.png', './icon-512.png', './scheherazade-new.woff2', './quran.json'];
 const TETAP = ['quran.json', 'scheherazade-new.woff2']; // jarang berubah: ambil dari simpanan dulu
 
 self.addEventListener('install', e => {

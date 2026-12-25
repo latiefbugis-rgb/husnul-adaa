@@ -934,6 +934,14 @@ function mulaiGuru(u) {
   unsub.push(db.collection('setoran').orderBy('dibuat', 'desc').limit(500).onSnapshot(s => {
     SETORAN = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan(); sinkronTunda();
   }, gagal));
+  // Aplikasi berisi beberapa fitur (lihat huruf.js); fitur terakhir yang dipakai dibuka lagi
+  pasangPemilihFitur();
+  const dariLink = location.hash.includes('s=') || new URLSearchParams(location.search).has('shared');
+  gantiFitur(!dariLink && localStorage.getItem('tahsin-fitur') === 'huruf' ? 'huruf' : 'tahsin');
+  terimaShare();
+  bukaDariLink();
+}
+function navTahsinGuru() {
   pasangNav([
     { id: 'masuk', i: '📥', n: 'Setoran', f: viewMasuk },
     { id: 'nilai', i: '📝', n: 'Penilaian', f: viewNilai },
@@ -942,8 +950,6 @@ function mulaiGuru(u) {
     { id: 'atur', i: '⚙️', n: 'Atur', f: viewAtur },
   ]);
   keTab('masuk');
-  terimaShare();
-  bukaDariLink();
 }
 
 // ----- Setoran masuk -----
@@ -2024,7 +2030,7 @@ async function cekGuru(u) {
 }
 function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; if (typeof stopPenuh === 'function') stopPenuh(); const bb = document.getElementById('bayarBar'); if (bb) bb.remove(); }
 function keluar() {
-  stopAll(); MURID = []; SETORAN = []; KELAS = null; clearTimeout(toast.h); $('#toast span').style.display = 'none'; ROLE = null; ME = {}; kirim = null; kirimAudio = null;
+  stopAll(); const fb_ = document.getElementById('fiturBtn'); if (fb_) fb_.remove(); FITUR = 'tahsin'; MURID = []; SETORAN = []; KELAS = null; clearTimeout(toast.h); $('#toast span').style.display = 'none'; ROLE = null; ME = {}; kirim = null; kirimAudio = null;
   localStorage.removeItem(KIRIM_KEY);
   fb.auth.signOut();
 }

@@ -42,6 +42,19 @@ button:disabled{opacity:.4}
 .tag.k{border-color:var(--wn);color:var(--wn)}
 .grade{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;border-radius:9px;background:var(--p);color:var(--pt);font-weight:800;font-size:17px;padding:0 6px}
 .ar{font-family:"Scheherazade New","KFGQPC Uthmanic Script HAFS","Noto Naskh Arabic","Geeza Pro",serif;direction:rtl}
+.hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px;margin-top:10px}
+.hk{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:6px 2px;min-height:76px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font-weight:400}
+.hk .ar{font-size:34px;line-height:1.3}
+.hk small{font:11px/1.2 system-ui,sans-serif;color:var(--mu);min-height:13px;text-align:center}
+.hk.s1{background:var(--wnb);border-color:var(--wn)}
+.hk.s2{background:#e3f3ea;border-color:var(--p)}
+.hk-l{display:inline-block;width:12px;height:12px;border-radius:3px;border:1.5px solid var(--bd);vertical-align:-1px;margin:0 2px 0 8px}
+.hk-l.s1{background:var(--wnb);border-color:var(--wn)}.hk-l.s2{background:#e3f3ea;border-color:var(--p)}
+.hlat{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.hlat>span{display:inline-flex;flex-direction:column;align-items:center;background:var(--q);border:1px solid var(--bd);border-radius:10px;padding:2px 12px;color:var(--tx)}
+.hlat .ar{font-size:28px;line-height:1.8}
+.hlat small{font:11px system-ui,sans-serif;color:var(--mu)}
+
 /* teks Al-Qur'an */
 #mushaf,.mushaf-ro{background:var(--q);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:var(--qs,28px);line-height:2.25;text-align:justify;text-align-last:right;max-height:60vh;overflow:auto;-webkit-user-select:none;user-select:none}
 #mushaf .bsm,.mushaf-ro .bsm{text-align:center;text-align-last:center;display:block;color:var(--mu)}
@@ -145,5 +158,6 @@ pre.rep{white-space:pre-wrap;font:14px/1.7 system-ui,-apple-system,"Segoe UI",Ro
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script src="huruf.js"></script>
 </body>
 </html>
