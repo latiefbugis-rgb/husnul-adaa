@@ -8,6 +8,8 @@ Aplikasi HP untuk kelas tahsin **Husnul Adaa**:
 
 Alamat aplikasi: `https://latiefbugis-rgb.github.io/husnul-adaa/`
 
+Aplikasi kedua, **[Ujian Bacaan](ujian/README.md)**: `https://latiefbugis-rgb.github.io/husnul-adaa/ujian/` (peserta mengirim rekaman, penguji menilai dengan tombol −1 sampai −5, rekap PDF/Word).
+
 Data (murid, setoran, nilai, audio) disimpan di **Firebase** milik Anda sendiri (paket gratis *Spark*). Aplikasi ini tidak memakai AI.
 
 ## Pengaturan awal (sekali saja, ±15 menit, sebaiknya dari laptop)
@@ -139,6 +141,7 @@ Catatan: Perbanyak latihan.
 | `index.html`, `app.js` | Tampilan & cara kerja aplikasi |
 | `config.js` | Pengaturan Firebase & email guru (diisi sendiri) |
 | `firestore.rules` | Aturan keamanan database (ditempel di Firebase Console) |
+| `ujian/` | Aplikasi Ujian Bacaan (memakai Firebase, akun guru, dan teks Al-Qur'an yang sama; datanya terpisah) |
 | `quran.json`, `scheherazade-new.woff2` | Teks & huruf Al-Qur'an |
 | `sw.js`, `manifest.json`, `icon-*.png` | Supaya bisa dipasang di HP dan menerima voice note yang dibagikan (Android) |
 

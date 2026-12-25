@@ -138,5 +138,73 @@ service cloud.firestore {
         allow update: if false;
       }
     }
+
+    // ===== Aplikasi Ujian Bacaan (folder ujian/) =====
+    // Datanya terpisah dari Catatan Tahsin: semua koleksinya berawalan "ujian".
+    // Peserta: perangkat (login anonim) yang membuka link ujian berisi kode yang masih berlaku
+    function isPeserta() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/ujianAkses/$(request.auth.uid))
+        && get(/databases/$(database)/documents/ujianAkses/$(request.auth.uid)).data.kode
+          == get(/databases/$(database)/documents/ujianKonfig/rahasia).data.kode;
+    }
+    match /ujianKonfig/rahasia {
+      allow read, write: if isGuru();
+    }
+    match /ujianAkses/{uid} {
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['kode', 't'])
+        && request.resource.data.kode == get(/databases/$(database)/documents/ujianKonfig/rahasia).data.kode;
+      allow read, delete: if isGuru();
+    }
+    // Kelas berisi daftar peserta (nomor absen & nama)
+    match /ujianKelas/{id} {
+      allow read: if isGuru() || isPeserta();
+      allow write: if isGuru();
+    }
+    // Soal: peserta hanya melihat ujian yang sedang dibuka
+    match /ujianSoal/{id} {
+      allow read: if isGuru() || (isPeserta() && resource.data.aktif == true);
+      allow write: if isGuru();
+    }
+    // Kiriman: satu per peserta per ujian (id = idUjian_idPeserta), tidak bisa ditimpa atau diubah peserta
+    match /ujianKiriman/{id} {
+      allow read: if isGuru();
+      allow get: if isPeserta() && (resource == null || resource.data.uid == request.auth.uid);
+      allow create: if isGuru() || (isPeserta() && kirimanSah(id, request.resource.data));
+      allow update, delete: if isGuru();
+    }
+    function kirimanSah(id, d) {
+      let u = get(/databases/$(database)/documents/ujianSoal/$(d.ujian)).data;
+      return d.keys().hasOnly(['ujian', 'kelas', 'pid', 'uid', 'audio', 't'])
+        && id == d.ujian + '_' + d.pid
+        && d.uid == request.auth.uid
+        && d.t == request.time
+        && u.aktif == true && d.kelas in u.kelas
+        && d.pid in get(/databases/$(database)/documents/ujianKelas/$(d.kelas)).data.peserta
+        && d.audio.keys().hasOnly(['id', 'type', 'size', 'n', 'dur'])
+        && d.audio.n is int && d.audio.n > 0 && d.audio.n <= 25
+        && get(/databases/$(database)/documents/ujianAudio/$(d.audio.id)).data.uid == request.auth.uid;
+    }
+    // Nilai: hanya penguji yang bisa melihat dan mengisi
+    match /ujianNilai/{id} {
+      allow read, write: if isGuru();
+    }
+    match /ujianAudio/{aid} {
+      allow read: if isGuru();
+      allow create: if isGuru() || (isPeserta()
+        && request.resource.data.keys().hasOnly(['uid', 'n', 't'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.n is int && request.resource.data.n > 0 && request.resource.data.n <= 25);
+      allow delete: if isGuru();
+      match /potong/{i} {
+        allow read, delete: if isGuru();
+        allow create: if isGuru() || (isPeserta()
+          && request.resource.data.keys().hasOnly(['d'])
+          && request.resource.data.d.size() <= 700000
+          && int(i) >= 0 && int(i) < get(/databases/$(database)/documents/ujianAudio/$(aid)).data.n
+          && get(/databases/$(database)/documents/ujianAudio/$(aid)).data.uid == request.auth.uid);
+      }
+    }
   }
 }
