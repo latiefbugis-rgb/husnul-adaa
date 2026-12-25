@@ -125,7 +125,9 @@ const sudahDinilai = r => r.status === 'dinilai';
 const P_LABEL = { menunggu: 'Wajib kirim perbaikan', ulang: 'Perbaikan diulang', masuk: 'Perbaikan sedang disimak', diterima: 'Perbaikan diterima' };
 const perluPerbaikan = r => r.pStatus === 'menunggu' || r.pStatus === 'ulang';
 const pillPerbaikan = r => r.pStatus ? `<span class="pill${r.pStatus === 'diterima' ? ' ok' : ''}">${P_LABEL[r.pStatus]}</span>` : '';
-const audioIds = s => [s.audioMurid, s.audioGuru, ...(s.pList || []).flatMap(p => [p.audio, p.audioGuru])].filter(Boolean).map(a => a.id);
+// Koreksi suara guru pada perbaikan bisa lebih dari satu (audioGuruList); data lama hanya audioGuru
+const agList = p => (p && (p.audioGuruList || (p.audioGuru ? [p.audioGuru] : []))) || [];
+const audioIds = s => [...new Set([s.audioMurid, s.audioGuru, ...(s.pList || []).flatMap(p => [p.audio, ...agList(p)])].filter(Boolean).map(a => a.id))];
 // murid/{sid}.tunda = id setoran yang rekaman perbaikannya belum dikirim. Aturan database menolak setoran baru
 // selama setoran itu masih berstatus menunggu/ulang. Diatur otomatis oleh sinkronTunda() di aplikasi guru.
 const tglDari = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -700,7 +702,7 @@ function riwayatPerbaikanHtml(r) {
     ${p.pesan ? `<div class="mu">Pesan murid: ${esc(p.pesan)}</div>` : ''}
     ${pemutarHtml(p.audio, '🎧 Rekaman perbaikan')}
     ${p.catatan ? `<div style="margin-top:6px"><b>Catatan guru:</b> ${esc(p.catatan)}</div>` : ''}
-    ${pemutarHtml(p.audioGuru, '🎙️ Koreksi suara guru')}</div>`).join('');
+    ${agList(p).map((a, j, all) => pemutarHtml(a, '🎙️ Koreksi suara guru' + (all.length > 1 ? ` ${j + 1}` : ''))).join('')}</div>`).join('');
 }
 // Guru menyimak rekaman perbaikan terakhir
 async function simakPerbaikan(id) {
@@ -719,12 +721,28 @@ async function simakPerbaikan(id) {
     <label>Catatan untuk murid (opsional)</label>
     <div class="chips" style="margin-bottom:6px">${chipsFrasa(['Alhamdulillah, perbaikan sudah baik.', 'Masih ada yang perlu diperbaiki.', 'Dengarkan lagi koreksi suara dari guru.'], 'data-pc')}</div>
     <textarea id="pCat" placeholder="misal: mad sudah benar, makhraj ع masih perlu latihan"></textarea>
-    <label>🎙️ Koreksi suara (opsional)</label><div id="pRekG"></div>
+    <label>🎙️ Koreksi suara (opsional, boleh lebih dari satu rekaman)</label><div id="pKlip"></div><div id="pRekG"></div>
     <div class="r" style="margin-top:12px"><button class="d" id="pUlang">🔁 Minta ulang</button><button id="pTerima">✅ Terima</button></div>
     <button class="o w100" id="pTutup" style="margin-top:8px">Tutup</button>`);
   isiPemutar($('#sheetIn'));
-  let gb = null;
-  const perekam = pasangPerekam($('#pRekG'), { blob: null, label: 'Koreksi suara', onBlob: b => gb = b });
+  const klip = [];
+  let perekam;
+  const gambarKlip = () => {
+    const el = $('#pKlip'); if (!el) return;
+    el.innerHTML = klip.map((b, i) => `<div class="aud" style="margin-bottom:8px"><div class="t">🎙️ Koreksi suara ${i + 1} · ${b._dur ? fmtDur(b._dur) + ' · ' : ''}${fmtMB(b.size)}</div>
+      <audio controls src="${b._url}"></audio><div class="ab"><button class="o sm" data-kx="${i}">🗑️ Hapus</button></div></div>`).join('');
+    el.querySelectorAll('[data-kx]').forEach(x => x.onclick = () => { if (!confirm('Hapus rekaman ini?')) return; const [b] = klip.splice(+x.dataset.kx, 1); URL.revokeObjectURL(b._url); gambarKlip(); pasangBaru(); });
+  };
+  // Setiap rekaman yang selesai masuk ke daftar, lalu perekam disiapkan lagi untuk rekaman berikutnya
+  const pasangBaru = () => {
+    perekam = pasangPerekam($('#pRekG'), { blob: null, label: 'Koreksi suara', onBlob: b => {
+      if (!b) return;
+      b._url = URL.createObjectURL(b); klip.push(b);
+      setTimeout(() => { gambarKlip(); pasangBaru(); if (klip.length === 1) toast('Rekaman tersimpan. Bisa menambah rekaman lagi bila perlu.'); }, 0);
+    } });
+    if (klip.length) $('#pRekG').insertAdjacentHTML('afterbegin', '<div class="mu" style="margin-bottom:6px">➕ Tambah rekaman koreksi lagi:</div>');
+  };
+  pasangBaru();
   document.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => tambahTeks($('#pCat'), b.dataset.pc));
   $('#pTutup').onclick = tutupSheet;
   const putuskan = async hasil => {
@@ -732,8 +750,9 @@ async function simakPerbaikan(id) {
     const btn = hasil === 'diterima' ? $('#pTerima') : $('#pUlang');
     $('#pTerima').disabled = $('#pUlang').disabled = true;
     try {
-      const ag = gb ? await unggahAudio(gb, r.sid, x => btn.textContent = `Mengunggah ${Math.round(x * 100)}%`) : null;
-      const pList = r.pList.map((x, i) => i === n - 1 ? Object.assign({}, x, { hasil, catatan: $('#pCat').value.trim(), audioGuru: ag, tSimak: Date.now(), penilai: ME.email, penilaiNama: namaSaya() }) : x);
+      const ags = [];
+      for (let k = 0; k < klip.length; k++) ags.push(await unggahAudio(klip[k], r.sid, x => btn.textContent = `Mengunggah${klip.length > 1 ? ` ${k + 1}/${klip.length}` : ''} ${Math.round(x * 100)}%`));
+      const pList = r.pList.map((x, i) => i === n - 1 ? Object.assign({}, x, { hasil, catatan: $('#pCat').value.trim(), audioGuru: ags[0] || null, audioGuruList: ags, tSimak: Date.now(), penilai: ME.email, penilaiNama: namaSaya() }) : x);
       const pStatus = hasil === 'diterima' ? 'diterima' : 'ulang';
       await fb.db.collection('setoran').doc(id).update({ pStatus, pList });
       sheetLaporan(hasil === 'diterima' ? '✅ Perbaikan diterima' : '🔁 Perbaikan diminta ulang',
@@ -1511,7 +1530,7 @@ function viewAtur() {
         b.textContent = `Menghapus ${i + 1}/${target.length}…`;
         for (const a of audioIds(s)) await hapusAudio(a);
         const upd = { audioMurid: null, audioGuru: null, audioDihapus: true };
-        if (s.pList) upd.pList = s.pList.map(p => Object.assign({}, p, { audio: null, audioGuru: null }));
+        if (s.pList) upd.pList = s.pList.map(p => Object.assign({}, p, { audio: null, audioGuru: null, audioGuruList: [] }));
         await fb.db.collection('setoran').doc(s.id).update(upd);
       }
       toast('Audio lama dihapus');
