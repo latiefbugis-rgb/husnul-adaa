@@ -139,19 +139,60 @@ service cloud.firestore {
       }
     }
 
-    // ===== Fitur Kualitas Huruf (huruf.js) =====
-    // Kelas & peserta penilaian makhraj/sifat huruf, terpisah dari murid tahsin. Hanya guru.
+    // ===== Kelas Penyempurnaan Huruf (huruf.js) =====
+    // Peserta: perangkat (login anonim) yang memasukkan kode kelas yang masih berlaku (hKode/{kode} -> kelas)
+    function hAksesSaya() { return get(/databases/$(database)/documents/hAkses/$(request.auth.uid)).data; }
+    function pesertaHuruf(k) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/hAkses/$(request.auth.uid))
+        && hAksesSaya().kelas == k
+        && exists(/databases/$(database)/documents/hKode/$(hAksesSaya().kode))
+        && get(/databases/$(database)/documents/hKode/$(hAksesSaya().kode)).data.kelas == k;
+    }
+    // Perwakilan: email terverifikasi yang didaftarkan guru di hWakil/{email}, hanya untuk kelas yang tercantum
+    function wakilHuruf(k) {
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && emailSaya() != ''
+        && exists(/databases/$(database)/documents/hWakil/$(emailSaya()))
+        && k in get(/databases/$(database)/documents/hWakil/$(emailSaya())).data.get('kelas', []);
+    }
     match /hKelas/{id} {
-      allow read, write: if isGuru();
+      allow read: if isGuru() || wakilHuruf(id) || pesertaHuruf(id);
+      allow write: if isGuru();
     }
     match /hPeserta/{id} {
-      allow read, write: if isGuru();
+      allow read: if isGuru() || wakilHuruf(resource.data.kelas) || pesertaHuruf(resource.data.kelas);
+      allow create, delete: if isGuru();
+      // Perwakilan hanya boleh mengisi penilaian (tidak memindah kelas atau mengganti nama)
+      allow update: if isGuru() || (wakilHuruf(resource.data.kelas)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['h', 'diubah']));
+    }
+    match /hKode/{kode} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isGuru();
+    }
+    match /hAkses/{uid} {
+      allow read: if isGuru() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['kode', 'kelas', 'pid', 't'])
+        && request.resource.data.kode is string && request.resource.data.kode.size() >= 4
+        && exists(/databases/$(database)/documents/hKode/$(request.resource.data.kode))
+        && get(/databases/$(database)/documents/hKode/$(request.resource.data.kode)).data.kelas == request.resource.data.kelas;
+      allow delete: if isGuru() || (request.auth != null && request.auth.uid == uid);
+    }
+    match /hWakil/{email} {
+      allow get: if isGuru() || (request.auth != null && request.auth.token.get('email_verified', false) == true && emailSaya() == email);
+      allow list, write: if isGuru();
     }
     // Salinan progres untuk link peserta: dibuka tanpa login lewat token acak (hanya get, tidak bisa didaftar)
     match /hProgres/{token} {
       allow get: if true;
       allow list: if false;
-      allow write: if isGuru();
+      allow create, update: if isGuru() || (wakilHuruf(request.resource.data.get('kelasId', ''))
+        && (resource == null || resource.data.get('kelasId', request.resource.data.kelasId) == request.resource.data.kelasId));
+      allow delete: if isGuru();
     }
 
     // ===== Aplikasi Ujian Bacaan (folder ujian/) =====

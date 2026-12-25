@@ -1700,9 +1700,10 @@ function viewPintu() {
 function masukPintu(p) {
   PINTU = p; judulApp();
   const u = fb.auth.currentUser;
-  if (!u) return p === 'huruf' ? viewLoginGuru() : viewLanding();
+  if (!u) return p === 'huruf' ? hLanding() : viewLanding();
   if (u.isAnonymous) {
     if (p === 'tahsin') return mulaiMurid(u);
+    return hMulaiPeserta(u);
     // Perangkat murid tahsin: kelas huruf dikelola ustadz/ustadzah
     say(`<h2>🔤 Kelas Penyempurnaan Huruf</h2>
       <div>Kelas ini diisi dan dinilai oleh ustadz/ustadzah. Perangkat ini sedang masuk sebagai <b>murid tahsin</b>.</div>
@@ -2022,8 +2023,8 @@ function authErr(e) {
   })[c] || (e && e.message) || String(e);
 }
 function viewLoginGuru() {
-  say(`<h2>Masuk sebagai ustadz/ustadzah</h2>
-    <div class="mu">Gunakan email yang didaftarkan sebagai guru di pengaturan aplikasi.</div>
+  say(`<h2>${PINTU === 'huruf' ? 'Masuk sebagai ustadz/ustadzah atau perwakilan' : 'Masuk sebagai ustadz/ustadzah'}</h2>
+    <div class="mu">${PINTU === 'huruf' ? 'Gunakan email yang didaftarkan sebagai guru, atau email perwakilan yang ditambahkan guru di kelas huruf.' : 'Gunakan email yang didaftarkan sebagai guru di pengaturan aplikasi.'}</div>
     <div id="lMsg" style="color:var(--rd);margin-top:6px"></div>
     <label>Email</label><input id="em" type="email" autocomplete="email" autocapitalize="none">
     <label>Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="minimal 6 karakter">
@@ -2041,11 +2042,12 @@ function viewLoginGuru() {
     const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
     fb.auth.signInWithPopup(p).catch(e => { if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) msg(authErr(e)); });
   };
-  $('#bk').onclick = () => PINTU === 'huruf' ? kePintu() : viewLanding();
+  $('#bk').onclick = () => PINTU === 'huruf' ? hLanding() : viewLanding();
 }
 async function cekGuru(u) {
   const email = (u.email || '').toLowerCase();
   const bukan = () => {
+    if (PINTU === 'huruf') { say(`<h2>Akun belum terdaftar</h2><div class="mu">${esc(u.email)} tidak terdaftar sebagai ustadz/ustadzah atau perwakilan kelas huruf. Minta guru menambahkan email ini di kelas huruf (👥 Peserta → kelas → Perwakilan: Atur). Peserta silakan masuk lewat <b>Saya peserta</b> dengan kode kelas.</div><button class="w100" id="x" style="margin-top:10px">Keluar</button>`); $('#x').onclick = keluar; return; }
     say(`<h2>Bukan akun guru</h2><div class="mu">${esc(u.email)} tidak terdaftar sebagai ustadz/ustadzah. Minta guru utama menambahkan email ini di ⚙️ Atur → Ustadz/ustadzah. Murid silakan masuk lewat <b>Saya murid</b> dengan kode kelas.</div><button class="w100" id="x" style="margin-top:10px">Keluar</button>`);
     $('#x').onclick = keluar;
   };
@@ -2065,6 +2067,10 @@ async function cekGuru(u) {
     const d = await fb.db.collection('config').doc('guru').get();
     if (d.exists && (d.data().emails || []).includes(email)) return mulaiGuru(u);
   } catch (e) { }
+  // Perwakilan kelas huruf: hanya kelas tertentu
+  if (PINTU === 'huruf') {
+    try { const w = await fb.db.collection('hWakil').doc(email).get(); if (w.exists && (w.data().kelas || []).length) return hMulaiWakil(u, w.data()); } catch (e) { }
+  }
   bukan();
 }
 function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; if (typeof stopPenuh === 'function') stopPenuh(); const bb = document.getElementById('bayarBar'); if (bb) bb.remove(); }
@@ -2106,8 +2112,11 @@ function keluar() {
     stopAll(); tutupSheet();
     // Link setoran / voice note yang dibagikan langsung ke kelas tahsin; selain itu tampilkan pilihan kelas
     if (!PINTU && (location.hash.includes('s=') || new URLSearchParams(location.search).has('shared'))) PINTU = 'tahsin';
+    // Link kode kelas huruf (?huruf=KODE): langsung ke kelas penyempurnaan huruf sebagai peserta
+    const kodeHuruf = new URLSearchParams(location.search).get('huruf');
+    if (!PINTU && kodeHuruf) { PINTU = 'huruf'; H_KODE_URL = hNormKode(kodeHuruf); history.replaceState(null, '', location.pathname); }
     judulApp();
-    if (!u) { $('#nav').style.display = 'none'; ROLE = null; return PINTU === 'huruf' ? viewLoginGuru() : PINTU === 'tahsin' ? viewLanding() : viewPintu(); }
+    if (!u) { $('#nav').style.display = 'none'; ROLE = null; return PINTU === 'huruf' ? (H_KODE_URL ? hViewGabung() : hLanding()) : PINTU === 'tahsin' ? viewLanding() : viewPintu(); }
     if (!PINTU) return viewPintu();
     if (u.isAnonymous) { if (PINTU === 'huruf') return masukPintu('huruf'); mulaiMurid(u); } else cekGuru(u);
   });

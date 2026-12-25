@@ -52,10 +52,14 @@ Saat aplikasi dibuka, pengguna memilih **📖 Kelas Setoran Tahsin** atau **🔤
 - Ketuk huruf: status *huruf tunggal* dan *dalam kata* (belum dinilai / perlu latihan / dikuasai), kualitas penyebutan (%), catatan, penjelasan makhraj & sifat, serta latihan (harakat, tanwin, sukun, tasydid, mad, pembeda huruf mirip, dan kata dari Al-Fatihah & Juz 30).
 - **⚡ Tandai cepat**: ketuk huruf langsung mengubah statusnya.
 - **⬇️ Unduh rekap**: tabel Excel/CSV per kelas.
+- **🔑 Kode kelas peserta**: setiap kelas punya kode sendiri (tombol *Buat kode / Bagikan*). Peserta membuka **Kelas Penyempurnaan Huruf → Saya peserta**, memasukkan kode (atau membuka link `?huruf=KODE`), memilih nama, lalu bisa melihat penilaian dirinya dan teman sekelas (baca saja). Kelas lain tidak terlihat. Mengganti kode membuat akses lama tidak berlaku.
+- **🧑‍🏫 Perwakilan kelas**: guru menambahkan nama & email perwakilan per kelas (*Perwakilan: Atur*). Perwakilan masuk lewat *Saya ustadz/ustadzah atau perwakilan* (email terverifikasi) dan hanya bisa melihat & menilai kelas yang diberikan.
+- **📊 Ringkasan huruf** per kelas: huruf yang paling perlu latihan, status setiap huruf (jumlah peserta yang menguasai / perlu latihan), rincian per peserta, serta penilaian per makhraj dan per sifat.
+- **🎯 Penilaian makhraj & sifat**: di lembar huruf, tandai makhraj dan setiap sifat huruf itu (✓ tepat / ✗ perlu latihan). Hasilnya dirangkum per makhraj dan per sifat (per peserta dan per kelas), dan setiap makhraj/sifat punya latihan sendiri (termasuk membedakan sifat dengan lawannya).
 - **🔗 Link progres**: link baca-saja untuk peserta (tanpa login) berisi progres, catatan, makhraj & sifat, dan latihan. Bisa dimatikan kapan saja.
 - **📖 Materi huruf**: rujukan makhraj, sifat, dan latihan semua huruf.
 
-Fitur ini memakai koleksi `hKelas`, `hPeserta`, dan `hProgres`; pasang ulang `firestore.rules` agar bisa dipakai.
+Fitur ini memakai koleksi `hKelas`, `hPeserta`, `hProgres`, `hKode`, `hAkses`, dan `hWakil`; pasang ulang `firestore.rules` agar bisa dipakai.
 
 ## Alur pakai
 
