@@ -52,9 +52,10 @@ Saat aplikasi dibuka, pengguna memilih **📖 Kelas Setoran Tahsin** atau **🔤
 - Ketuk huruf: status *huruf tunggal* dan *dalam kata* (belum dinilai / perlu latihan / dikuasai), kualitas penyebutan (%), catatan, penjelasan makhraj & sifat, serta latihan (harakat, tanwin, sukun, tasydid, mad, pembeda huruf mirip, dan kata dari Al-Fatihah & Juz 30).
 - **⚡ Tandai cepat**: ketuk huruf langsung mengubah statusnya.
 - **⬇️ Unduh rekap**: tabel Excel/CSV per kelas.
+- **🔗 Link progres**: link baca-saja untuk peserta (tanpa login) berisi progres, catatan, makhraj & sifat, dan latihan. Bisa dimatikan kapan saja.
 - **📖 Materi huruf**: rujukan makhraj, sifat, dan latihan semua huruf.
 
-Fitur ini memakai koleksi `hKelas` dan `hPeserta`; pasang ulang `firestore.rules` agar bisa dipakai.
+Fitur ini memakai koleksi `hKelas`, `hPeserta`, dan `hProgres`; pasang ulang `firestore.rules` agar bisa dipakai.
 
 ## Alur pakai
 

@@ -144,6 +144,79 @@ async function hSimpanHuruf(pid, idH, data) {
   h[idH] = Object.assign({}, h[idH] || {}, data, { t: Date.now() });
   p.h = h;
   await fb.db.collection('hPeserta').doc(pid).set({ h, diubah: Date.now() }, { merge: true });
+  hMirror(p);
+}
+// ---------- Link progres untuk peserta (tanpa login) ----------
+// hProgres/{token}: salinan progres yang boleh dibaca siapa saja yang memegang link (token acak, tidak bisa ditebak)
+function hTokenBaru() { const a = new Uint8Array(15); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); }
+const hLinkProgres = t => BASE_URL + '?progres=' + t;
+function hMirror(p) {
+  if (!p || !p.token) return Promise.resolve();
+  const k = H_KELAS.find(x => x.id === p.kelas);
+  return fb.db.collection('hProgres').doc(p.token).set({ nama: p.nama, kelas: k ? k.nama : '', h: p.h || {}, diubah: Date.now() })
+    .catch(e => toast('Link progres belum diperbarui: ' + errTeks(e)));
+}
+const hHapusMirror = p => p && p.token ? fb.db.collection('hProgres').doc(p.token).delete().catch(() => {}) : Promise.resolve();
+async function hSheetLink(pid) {
+  const p = H_PESERTA.find(x => x.id === pid); if (!p) return;
+  if (!p.token) {
+    if (!confirm(`Buat link progres untuk ${p.nama}? Siapa pun yang memegang link ini bisa melihat progres dan catatan huruf ${p.nama} (tanpa login).`)) return;
+    const token = hTokenBaru();
+    try { await fb.db.collection('hPeserta').doc(pid).set({ token }, { merge: true }); p.token = token; await hMirror(p); }
+    catch (e) { toast(errTeks(e)); return; }
+  }
+  const url = hLinkProgres(p.token);
+  sheet(`<h2>🔗 Link progres ${esc(p.nama)}</h2>
+    <div class="mu">Kirim link ini ke peserta. Halaman progres terbuka tanpa login dan ikut berubah setiap kali penilaian disimpan.</div>
+    <input id="hlUrl" readonly value="${esc(url)}" style="margin-top:8px">
+    <div class="r" style="margin-top:8px"><button class="o" id="hlSalin">📋 Salin</button><button id="hlWa">💬 Kirim via WhatsApp</button></div>
+    <button class="o w100" id="hlBuka" style="margin-top:8px">👁️ Lihat halamannya</button>
+    <button class="d w100" id="hlMati" style="margin-top:8px">Matikan link ini</button>
+    <div class="mu" style="margin-top:6px">Bila link tersebar ke orang lain, matikan lalu buat link baru.</div>
+    <button class="o w100" id="hlTutup" style="margin-top:8px">Tutup</button>`);
+  $('#hlUrl').onclick = e => e.target.select();
+  $('#hlSalin').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link disalin'); } catch (e) { $('#hlUrl').select(); document.execCommand('copy'); toast('Link disalin'); } };
+  $('#hlWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(`Assalamu'alaikum ${p.nama}. Berikut progres penyempurnaan huruf Anda (makhraj & sifat, catatan, dan latihan setiap huruf):\n${url}`), '_blank');
+  $('#hlBuka').onclick = () => window.open(url, '_blank');
+  $('#hlTutup').onclick = tutupSheet;
+  $('#hlMati').onclick = async () => {
+    if (!confirm('Matikan link ini? Link lama tidak bisa dibuka lagi.')) return;
+    try { await hHapusMirror(p); await fb.db.collection('hPeserta').doc(pid).set({ token: null }, { merge: true }); p.token = null; tutupSheet(); toast('Link dimatikan'); }
+    catch (e) { toast(errTeks(e)); }
+  };
+}
+// Halaman progres untuk peserta (dibuka dari link, tanpa login)
+async function hViewProgres(token) {
+  const h1 = document.querySelector('header h1'); if (h1) h1.textContent = '🔤 Progres Huruf';
+  $('#sub').textContent = 'Husnul Adaa · Kelas Penyempurnaan Huruf';
+  say('Memuat progres…');
+  let d;
+  try { const snap = await fb.db.collection('hProgres').doc(token).get(); d = snap.exists ? snap.data() : null; } catch (e) { d = null; }
+  if (!d) return say('<h2>Link tidak berlaku</h2><div class="mu">Link progres ini sudah dimatikan atau salah. Minta link terbaru ke ustadz/ustadzah.</div>');
+  const p = { nama: d.nama, h: d.h || {} }, g = hProgres(p);
+  $('#sub').textContent = `${d.kelas ? d.kelas + ' · ' : ''}${d.nama}`;
+  $('#nav').style.display = 'none';
+  $('#app').innerHTML = `<div class="c"><h2 style="margin:0">${esc(d.nama)}</h2>${d.kelas ? `<div class="mu">📁 ${esc(d.kelas)}</div>` : ''}
+      <div class="stats" style="margin-top:8px"><div><b>${g.persen}%</b><span>progres</span></div><div><b>${g.huruf}/${HURUF.length}</b><span>huruf dikuasai</span></div><div><b>${g.kata}/${HURUF.length}</b><span>dalam kata</span></div></div>
+      ${hBar(g.persen)}
+      <div class="mu" style="margin-top:6px">${g.kualitas != null ? `Rata-rata kualitas penyebutan: <b>${g.kualitas}%</b> · ` : ''}diperbarui ${d.diubah ? fmtJam(d.diubah) : '-'}</div></div>
+    <div class="c"><div class="mu">Ketuk huruf untuk melihat catatan ustadz/ustadzah, penjelasan makhraj & sifat, dan latihannya.</div>
+      <div class="hgrid">${HURUF.map(x => { const e = p.h[x.id] || {}; return `<button class="hk s${e.s || 0}" data-h="${x.id}"><span class="ar">${x.h}</span>
+        <small>${e.k === 2 ? '✓ kata' : e.k === 1 ? '… kata' : ''}${typeof e.p === 'number' ? `${e.k ? ' · ' : ''}${e.p}%` : ''}${e.c ? ' 📝' : ''}</small></button>`; }).join('')}</div>
+      <div class="mu" style="margin-top:8px"><span class="hk-l s0"></span> belum dinilai <span class="hk-l s1"></span> perlu latihan <span class="hk-l s2"></span> dikuasai</div></div>
+    ${(() => { const latih = HURUF.filter(x => (p.h[x.id] || {}).s === 1 || (p.h[x.id] || {}).k === 1); return latih.length ? `<div class="c"><h2>🏋️ Fokus latihan</h2><div class="hgrid">${latih.map(x => `<button class="hk s1" data-h="${x.id}"><span class="ar">${x.h}</span><small>${esc(x.n)}</small></button>`).join('')}</div></div>` : ''; })()}`;
+  document.querySelectorAll('#app [data-h]').forEach(b => b.onclick = () => hSheetProgres(p, b.dataset.h));
+}
+function hSheetProgres(p, idH) {
+  const x = hurufId(idH), e = p.h[idH] || {};
+  sheet(`<div class="r" style="align-items:center"><div class="ar f0" style="font-size:54px;line-height:2;min-width:76px;text-align:center;background:var(--q);border-radius:14px;border:1px solid var(--bd)">${x.h}</div>
+      <div><h2 style="margin:0">${esc(x.n)}</h2><div class="mu">Huruf tunggal: <b>${STATUS_H[e.s || 0][0]}</b> · Dalam kata: <b>${STATUS_H[e.k || 0][0]}</b>${typeof e.p === 'number' ? ` · Kualitas: <b>${e.p}%</b>` : ''}</div></div></div>
+    ${e.c ? `<div style="margin-top:10px;background:var(--wnb);border-radius:10px;padding:10px"><b>📝 Catatan ustadz/ustadzah</b><div style="margin-top:4px;white-space:pre-wrap">${esc(e.c)}</div></div>` : ''}
+    <details open style="margin-top:12px"><summary><b>📖 Makhraj & sifat</b></summary>${hMateriHtml(x)}</details>
+    <details open style="margin-top:10px"><summary><b>🏋️ Latihan</b></summary><div id="hsLat" class="mu">Memuat…</div></details>
+    <button class="o w100" id="hpTutup" style="margin-top:12px">Tutup</button>`);
+  hLatihanHtml(x).then(html => { if ($('#hsLat')) $('#hsLat').outerHTML = `<div id="hsLat">${html}</div>`; });
+  $('#hpTutup').onclick = tutupSheet;
 }
 
 // ---------- Tampilan: daftar kelas & peserta ----------
@@ -187,7 +260,7 @@ function hFormKelas(k) {
   $('#hkOk').onclick = async () => {
     const nama = $('#hkNama').value.trim().slice(0, 60); if (!nama) { toast('Isi nama kelas'); return; }
     try {
-      if (k) await fb.db.collection('hKelas').doc(k.id).set({ nama }, { merge: true });
+      if (k) { await fb.db.collection('hKelas').doc(k.id).set({ nama }, { merge: true }); k.nama = nama; H_PESERTA.filter(p => p.kelas === k.id).forEach(hMirror); }
       else { const ref = fb.db.collection('hKelas').doc(); await ref.set({ nama, dibuat: Date.now() }); H_KELAS_AKTIF = ref.id; }
       tutupSheet(); toast('Kelas disimpan');
     } catch (e) { toast(errTeks(e)); }
@@ -195,7 +268,7 @@ function hFormKelas(k) {
   if (k) $('#hkDel').onclick = async () => {
     const ps = H_PESERTA.filter(p => p.kelas === k.id);
     if (!confirm(`Hapus kelas ${k.nama}${ps.length ? ` beserta ${ps.length} peserta dan penilaiannya` : ''}? Tidak bisa dibatalkan.`)) return;
-    try { for (const p of ps) await fb.db.collection('hPeserta').doc(p.id).delete(); await fb.db.collection('hKelas').doc(k.id).delete(); H_KELAS_AKTIF = null; tutupSheet(); toast('Kelas dihapus'); }
+    try { for (const p of ps) { await hHapusMirror(p); await fb.db.collection('hPeserta').doc(p.id).delete(); } await fb.db.collection('hKelas').doc(k.id).delete(); H_KELAS_AKTIF = null; tutupSheet(); toast('Kelas dihapus'); }
     catch (e) { toast(errTeks(e)); }
   };
 }
@@ -211,7 +284,7 @@ function hFormPeserta(p, kelas) {
     const nama = $('#hpNama').value.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean), kel = $('#hpKelas').value;
     if (!nama.length) { toast('Isi nama peserta'); return; }
     try {
-      if (p) await fb.db.collection('hPeserta').doc(p.id).set({ nama: nama[0], kelas: kel }, { merge: true });
+      if (p) { await fb.db.collection('hPeserta').doc(p.id).set({ nama: nama[0], kelas: kel }, { merge: true }); Object.assign(p, { nama: nama[0], kelas: kel }); hMirror(p); }
       else { const b = fb.db.batch(); nama.forEach(n => b.set(fb.db.collection('hPeserta').doc(), { nama: n, kelas: kel, dibuat: Date.now(), h: {} })); await b.commit(); }
       tutupSheet(); toast(nama.length > 1 ? `${nama.length} peserta ditambahkan` : 'Peserta disimpan');
       if (p && tab === 'hPeserta' && $('#hsNama')) hViewSatu(p.id);
@@ -219,7 +292,7 @@ function hFormPeserta(p, kelas) {
   };
   if (p) $('#hpDel').onclick = async () => {
     if (!confirm(`Hapus ${p.nama} beserta seluruh penilaian hurufnya?`)) return;
-    try { await fb.db.collection('hPeserta').doc(p.id).delete(); tutupSheet(); toast('Peserta dihapus'); hViewPeserta(); } catch (e) { toast(errTeks(e)); }
+    try { await hHapusMirror(p); await fb.db.collection('hPeserta').doc(p.id).delete(); tutupSheet(); toast('Peserta dihapus'); hViewPeserta(); } catch (e) { toast(errTeks(e)); }
   };
 }
 function hUnduhCsv(k, ps) {
@@ -235,7 +308,7 @@ function hViewSatu(pid) {
   H_PID = pid;
   const g = hProgres(p), h = p.h || {}, k = H_KELAS.find(x => x.id === p.kelas);
   $('#app').innerHTML = `<div class="c"><button class="o sm" id="hsKembali">‹ ${esc(k ? k.nama : 'Kembali')}</button>
-      <div class="r" style="align-items:center;margin-top:8px"><h2 style="margin:0" id="hsNama">${esc(p.nama)}</h2><button class="o sm f0" id="hsUbah">Ubah</button></div>
+      <div class="r" style="align-items:center;margin-top:8px"><h2 style="margin:0" id="hsNama">${esc(p.nama)}</h2><button class="o sm f0" id="hsLink">🔗 Link progres</button><button class="o sm f0" id="hsUbah">Ubah</button></div>
       <div class="stats" style="margin-top:8px"><div><b>${g.persen}%</b><span>progres</span></div><div><b>${g.huruf}/${HURUF.length}</b><span>huruf dikuasai</span></div><div><b>${g.kata}/${HURUF.length}</b><span>dalam kata</span></div></div>
       ${hBar(g.persen)}
       <div class="mu" style="margin-top:6px">${g.kualitas != null ? `Rata-rata kualitas penyebutan: <b>${g.kualitas}%</b> · ` : ''}${g.dinilai} dari ${HURUF.length} huruf sudah dinilai</div></div>
@@ -246,6 +319,7 @@ function hViewSatu(pid) {
       <div class="mu" style="margin-top:8px"><span class="hk-l s0"></span> belum dinilai <span class="hk-l s1"></span> perlu latihan <span class="hk-l s2"></span> dikuasai</div></div>`;
   $('#hsKembali').onclick = () => hViewPeserta();
   $('#hsUbah').onclick = () => hFormPeserta(p);
+  $('#hsLink').onclick = () => hSheetLink(pid);
   $('#hsCepat').onchange = e => { H_CEPAT = e.target.checked; };
   document.querySelectorAll('#hsGrid [data-h]').forEach(b => b.onclick = async () => {
     if (!H_CEPAT) return hSheetHuruf(b.dataset.h, pid);

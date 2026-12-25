@@ -2094,6 +2094,9 @@ function keluar() {
   firebase.initializeApp(cfg);
   fb = { auth: firebase.auth(), db: firebase.firestore() };
   fb.db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+  // Link progres peserta kelas huruf: halaman baca saja, tanpa login
+  const tokenProgres = new URLSearchParams(location.search).get('progres');
+  if (tokenProgres) return hViewProgres(tokenProgres.replace(/[^a-z0-9]/g, '').slice(0, 40));
   fb.auth.onAuthStateChanged(u => {
     stopAll(); tutupSheet();
     // Link setoran / voice note yang dibagikan langsung ke kelas tahsin; selain itu tampilkan pilihan kelas

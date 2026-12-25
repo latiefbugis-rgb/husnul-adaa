@@ -147,6 +147,12 @@ service cloud.firestore {
     match /hPeserta/{id} {
       allow read, write: if isGuru();
     }
+    // Salinan progres untuk link peserta: dibuka tanpa login lewat token acak (hanya get, tidak bisa didaftar)
+    match /hProgres/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isGuru();
+    }
 
     // ===== Aplikasi Ujian Bacaan (folder ujian/) =====
     // Datanya terpisah dari Catatan Tahsin: semua koleksinya berawalan "ujian".
