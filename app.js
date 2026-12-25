@@ -934,10 +934,9 @@ function mulaiGuru(u) {
   unsub.push(db.collection('setoran').orderBy('dibuat', 'desc').limit(500).onSnapshot(s => {
     SETORAN = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan(); sinkronTunda();
   }, gagal));
-  // Aplikasi berisi beberapa fitur (lihat huruf.js); fitur terakhir yang dipakai dibuka lagi
-  pasangPemilihFitur();
-  const dariLink = location.hash.includes('s=') || new URLSearchParams(location.search).has('shared');
-  gantiFitur(!dariLink && localStorage.getItem('tahsin-fitur') === 'huruf' ? 'huruf' : 'tahsin');
+  // Kelas yang dipilih di pintu masuk: setoran tahsin, atau penyempurnaan huruf (huruf.js)
+  judulApp();
+  gantiFitur(PINTU === 'huruf' ? 'huruf' : 'tahsin');
   terimaShare();
   bukaDariLink();
 }
@@ -1678,12 +1677,52 @@ function mulaiMurid(u) {
     ME.sid = a.data().sid; jalankanMurid();
   }).catch(e => viewGabung(errTeks(e)));
 }
+// ---------- Pintu masuk: pilih kelas (setoran tahsin / penyempurnaan huruf) ----------
+// Ditampilkan setiap kali aplikasi dibuka. PINTU hanya disimpan di memori.
+let PINTU = null;
+function judulApp() {
+  const h = document.querySelector('header h1'); if (h) h.textContent = PINTU === 'huruf' ? '🔤 Penyempurnaan Huruf' : PINTU === 'tahsin' ? '📖 Catatan Tahsin' : '📚 Husnul Adaa';
+  let b = $('#menuBtn');
+  if (fb && fb.auth.currentUser && PINTU) {
+    if (!b) { document.querySelector('header').insertAdjacentHTML('beforeend', '<button class="o sm f0" id="menuBtn" style="white-space:nowrap">🏠 Menu</button>'); b = $('#menuBtn'); }
+    b.onclick = () => { stopAll(); tutupSheet(); kePintu(); };
+  } else if (b) b.remove();
+}
+function kePintu() { PINTU = null; ROLE = null; $('#nav').style.display = 'none'; judulApp(); viewPintu(); }
+function viewPintu() {
+  $('#sub').textContent = 'Husnul Adaa · Pembelajaran Al-Qur\'an';
+  say(`<h2>Assalamu'alaikum 👋</h2><div class="mu">Mau masuk ke kelas mana?</div>
+    <button class="big2" id="pTahsin">📖 Kelas Setoran Tahsin<small>Kirim setoran bacaan, penilaian, koreksi & perbaikan</small></button>
+    <button class="big2 o" id="pHuruf">🔤 Kelas Penyempurnaan Huruf<small>Penilaian makhraj & sifat huruf hijaiyah, dengan latihan</small></button>`);
+  $('#pTahsin').onclick = () => masukPintu('tahsin');
+  $('#pHuruf').onclick = () => masukPintu('huruf');
+}
+function masukPintu(p) {
+  PINTU = p; judulApp();
+  const u = fb.auth.currentUser;
+  if (!u) return p === 'huruf' ? viewLoginGuru() : viewLanding();
+  if (u.isAnonymous) {
+    if (p === 'tahsin') return mulaiMurid(u);
+    // Perangkat murid tahsin: kelas huruf dikelola ustadz/ustadzah
+    say(`<h2>🔤 Kelas Penyempurnaan Huruf</h2>
+      <div>Kelas ini diisi dan dinilai oleh ustadz/ustadzah. Perangkat ini sedang masuk sebagai <b>murid tahsin</b>.</div>
+      <button class="w100" id="hgLogin" style="margin-top:12px">Masuk sebagai ustadz/ustadzah</button>
+      <button class="o w100" id="hgBalik" style="margin-top:8px">Kembali</button>
+      <div class="mu" style="margin-top:8px">Bila masuk sebagai ustadz/ustadzah, perangkat ini keluar dari akun murid; untuk menyetor lagi perlu kode kelas.</div>`);
+    $('#hgBalik').onclick = kePintu;
+    $('#hgLogin').onclick = () => { if (confirm('Keluar dari akun murid di perangkat ini?')) { PINTU = 'huruf'; fb.auth.signOut(); } };
+    return;
+  }
+  cekGuru(u);
+}
 function viewLanding() {
   $('#sub').textContent = 'Husnul Adaa · Setoran & penilaian bacaan Al-Qur\'an';
-  say(`<h2>Assalamu'alaikum 👋</h2><div class="mu">Silakan pilih:</div>
+  say(`<h2>📖 Kelas Setoran Tahsin</h2><div class="mu">Silakan pilih:</div>
     <button class="big2" id="lMurid">🎙️ Saya murid<small>Kirim setoran bacaan & lihat hasil koreksi</small></button>
     <button class="big2 o" id="lGuru">📝 Saya ustadz/ustadzah<small>Menilai setoran murid</small></button>
-    <div id="lVideo">${tombolVideo('lVid', '')}</div>`);
+    <div id="lVideo">${tombolVideo('lVid', '')}</div>
+    <button class="o w100" id="lPintu" style="margin-top:8px">‹ Kembali ke pilihan kelas</button>`);
+  $('#lPintu').onclick = kePintu;
   $('#lMurid').onclick = () => viewGabung();
   const pasangV = () => { const el = $('#lVideo'); if (!el) return; el.innerHTML = tombolVideo('lVid', ''); if ($('#lVid')) $('#lVid').onclick = sheetVideo; };
   pasangV(); muatVideo().then(pasangV);
@@ -2002,7 +2041,7 @@ function viewLoginGuru() {
     const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
     fb.auth.signInWithPopup(p).catch(e => { if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) msg(authErr(e)); });
   };
-  $('#bk').onclick = viewLanding;
+  $('#bk').onclick = () => PINTU === 'huruf' ? kePintu() : viewLanding();
 }
 async function cekGuru(u) {
   const email = (u.email || '').toLowerCase();
@@ -2030,7 +2069,7 @@ async function cekGuru(u) {
 }
 function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; if (typeof stopPenuh === 'function') stopPenuh(); const bb = document.getElementById('bayarBar'); if (bb) bb.remove(); }
 function keluar() {
-  stopAll(); const fb_ = document.getElementById('fiturBtn'); if (fb_) fb_.remove(); FITUR = 'tahsin'; MURID = []; SETORAN = []; KELAS = null; clearTimeout(toast.h); $('#toast span').style.display = 'none'; ROLE = null; ME = {}; kirim = null; kirimAudio = null;
+  stopAll(); FITUR = 'tahsin'; PINTU = null; MURID = []; SETORAN = []; KELAS = null; clearTimeout(toast.h); $('#toast span').style.display = 'none'; ROLE = null; ME = {}; kirim = null; kirimAudio = null;
   localStorage.removeItem(KIRIM_KEY);
   fb.auth.signOut();
 }
@@ -2057,7 +2096,11 @@ function keluar() {
   fb.db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
   fb.auth.onAuthStateChanged(u => {
     stopAll(); tutupSheet();
-    if (!u) { $('#nav').style.display = 'none'; ROLE = null; return viewLanding(); }
-    if (u.isAnonymous) mulaiMurid(u); else cekGuru(u);
+    // Link setoran / voice note yang dibagikan langsung ke kelas tahsin; selain itu tampilkan pilihan kelas
+    if (!PINTU && (location.hash.includes('s=') || new URLSearchParams(location.search).has('shared'))) PINTU = 'tahsin';
+    judulApp();
+    if (!u) { $('#nav').style.display = 'none'; ROLE = null; return PINTU === 'huruf' ? viewLoginGuru() : PINTU === 'tahsin' ? viewLanding() : viewPintu(); }
+    if (!PINTU) return viewPintu();
+    if (u.isAnonymous) { if (PINTU === 'huruf') return masukPintu('huruf'); mulaiMurid(u); } else cekGuru(u);
   });
 })();

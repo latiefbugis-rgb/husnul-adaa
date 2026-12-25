@@ -155,7 +155,7 @@ function hViewPeserta() {
   const k = H_KELAS.find(x => x.id === H_KELAS_AKTIF);
   if (!k) {
     H_KELAS_AKTIF = null;
-    $('#app').innerHTML = `<div class="c"><div class="r" style="align-items:center"><h2 style="margin:0">🔤 Kualitas Huruf</h2><button class="f0 sm" id="hkBaru">+ Kelas baru</button></div>
+    $('#app').innerHTML = `<div class="c"><div class="r" style="align-items:center"><h2 style="margin:0">📁 Kelas</h2><button class="f0 sm" id="hkBaru">+ Kelas baru</button></div>
       <div class="mu" style="margin-top:6px">Penilaian makhraj & sifat setiap huruf hijaiyah. Peserta di sini terpisah dari murid tahsin. Buat kelas (folder), lalu tambahkan peserta di dalamnya.</div></div>
       <div class="c">${H_KELAS.length ? H_KELAS.map(k => {
         const ps = H_PESERTA.filter(p => p.kelas === k.id), rata = ps.length ? Math.round(ps.reduce((s, p) => s + hProgres(p).persen, 0) / ps.length) : 0;
@@ -311,30 +311,25 @@ function hViewMateri() {
   document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => hSheetHuruf(b.dataset.h, null));
 }
 
-// ---------- Pemilih fitur ----------
+// ---------- Fitur aktif (dipilih di pintu masuk aplikasi) ----------
 let FITUR = 'tahsin';
-function pasangPemilihFitur() {
-  if ($('#fiturBtn')) return;
-  document.querySelector('header').insertAdjacentHTML('beforeend', '<button class="o sm f0" id="fiturBtn" style="white-space:nowrap"></button>');
-  $('#fiturBtn').onclick = () => {
-    sheet(`<h2>Pilih fitur</h2>
-      <button class="big2 ${FITUR === 'tahsin' ? '' : 'o'}" data-f="tahsin">📖 Catatan Tahsin<small>Setoran bacaan murid, penilaian, perbaikan, rekap</small></button>
-      <button class="big2 ${FITUR === 'huruf' ? '' : 'o'}" data-f="huruf">🔤 Kualitas Huruf<small>Penilaian makhraj & sifat huruf hijaiyah per peserta, dengan latihan</small></button>
-      <a class="big2 o" href="ujian/" style="display:block;text-decoration:none;color:inherit">📝 Ujian Bacaan<small>Dibuka di halaman tersendiri</small></a>
-      <button class="o w100" id="fBatal" style="margin-top:8px">Tutup</button>`);
-    document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { tutupSheet(); gantiFitur(b.dataset.f); });
-    $('#fBatal').onclick = tutupSheet;
-  };
-}
 function gantiFitur(f) {
-  FITUR = f; localStorage.setItem('tahsin-fitur', f);
-  $('#fiturBtn').textContent = f === 'huruf' ? '🔤 Huruf ▾' : '📖 Tahsin ▾';
+  FITUR = f;
   if (f === 'huruf') {
     hMulaiData();
     pasangNav([
       { id: 'hPeserta', i: '👥', n: 'Peserta', f: () => H_SIAP ? hRender() : hViewPeserta() },
       { id: 'hMateri', i: '📖', n: 'Materi huruf', f: hViewMateri },
+      { id: 'hAkun', i: '👤', n: 'Akun', f: hViewAkun },
     ]);
     keTab('hPeserta');
   } else navTahsinGuru();
+}
+function hViewAkun() {
+  $('#app').innerHTML = `<div class="c"><h2>Akun</h2><div>Masuk sebagai <b>${esc(namaSaya() || ME.email)}</b></div><div class="mu">${esc(ME.email)}</div>
+    <button class="o w100" id="haMenu" style="margin-top:10px">🏠 Kembali ke pilihan kelas</button>
+    <button class="o w100" id="haKeluar" style="margin-top:8px">Keluar</button></div>
+    <div class="c mu">Pengaturan ustadz/ustadzah, kode kelas, dan lainnya ada di <b>Kelas Setoran Tahsin → ⚙️ Atur</b>.</div>`;
+  $('#haMenu').onclick = () => { stopAll(); tutupSheet(); kePintu(); };
+  $('#haKeluar').onclick = () => { if (confirm('Keluar dari akun ustadz/ustadzah?')) keluar(); };
 }
