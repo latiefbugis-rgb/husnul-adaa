@@ -57,7 +57,7 @@ Saat aplikasi dibuka, pengguna memilih **📖 Kelas Setoran Tahsin** atau **🔤
 - **📊 Ringkasan huruf** per kelas: huruf yang paling perlu latihan, status setiap huruf (jumlah peserta yang menguasai / perlu latihan), rincian per peserta, serta penilaian per makhraj dan per sifat.
 - **🎯 Penilaian makhraj & sifat**: di lembar huruf, tandai makhraj dan setiap sifat huruf itu (✓ tepat / ✗ perlu latihan). Hasilnya dirangkum per makhraj dan per sifat (per peserta dan per kelas), dan setiap makhraj/sifat punya latihan sendiri (termasuk membedakan sifat dengan lawannya).
 - **🔗 Link progres**: link baca-saja untuk peserta (tanpa login) berisi progres, catatan, makhraj & sifat, dan latihan. Bisa dimatikan kapan saja.
-- **📖 Materi huruf**: rujukan makhraj, sifat, dan latihan semua huruf.
+- **📖 Materi**: 5 bab makhraj (Al-Jauf, Al-Halq, Al-Lisan, Asy-Syafatain, Al-Khaisyum) dan 13 bab sifat. Setiap bab berisi penjelasan, daftar huruf yang bisa diceklis (tepat) dan diberi nilai 0–100 untuk peserta yang dipilih, catatan bab, lalu latihan bertingkat. Hasilnya ikut ke ringkasan makhraj & sifat.
 
 Fitur ini memakai koleksi `hKelas`, `hPeserta`, `hProgres`, `hKode`, `hAkses`, dan `hWakil`; pasang ulang `firestore.rules` agar bisa dipakai.
 

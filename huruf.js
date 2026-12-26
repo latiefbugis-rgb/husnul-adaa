@@ -138,7 +138,7 @@ function hGagal(e) {
   toast(e && e.code && e.code.includes('permission') ? (H_ROLE === 'guru' ? 'Aturan Firebase untuk kelas huruf belum dipasang (lihat halaman salin aturan).' : 'Akses ke kelas ini sudah tidak berlaku.') : errTeks(e));
 }
 function hSegar() { if (FITUR !== 'huruf') return; if (tab === 'hPeserta') hRender(); else if (tab === 'hRingkas') hViewRingkas(H_KELAS_AKTIF); }
-function hReset() { Object.values(H_LIS).forEach(L => L.stop()); H_LIS = {}; H_SUB = false; H_SIAP = false; H_KELAS = []; H_PESERTA = []; H_WAKIL = []; H_PID = null; H_VIEW = null; }
+function hReset() { H_BAB = null; H_MPID = null; Object.values(H_LIS).forEach(L => L.stop()); H_LIS = {}; H_SUB = false; H_SIAP = false; H_KELAS = []; H_PESERTA = []; H_WAKIL = []; H_PID = null; H_VIEW = null; }
 function hMulaiData(ids) {
   if (H_SUB) return;
   H_SUB = true; H_SIAP = false; H_TOLAK = false;
@@ -682,18 +682,6 @@ async function hSheetHuruf(idH, pid) {
   if (p) $('#hsOk').onclick = async () => { if (await simpan()) { tutupSheet(); toast(`${x.n} disimpan`); if (tab === 'hPeserta') hViewSatu(pid); } };
 }
 
-// ---------- Tampilan: materi semua huruf ----------
-function hViewMateri() {
-  const grup = Object.keys(MAKHRAJ);
-  $('#app').innerHTML = `<div class="c"><h2>📖 Materi makhraj & sifat huruf</h2>
-      <div class="mu">Ketuk huruf untuk melihat makhraj, sifat, dan latihannya. Selain tiga tempat di bawah, ada <b>Al-Jauf</b> (rongga mulut: huruf mad ا و ي) dan <b>Al-Khaisyum</b> (pangkal hidung: dengung/ghunnah).</div></div>
-    ${grup.map(gk => `<div class="c"><div class="r" style="align-items:center"><h2 style="margin:0">${esc(MAKHRAJ[gk])}</h2><button class="o sm f0" data-ms="mk:${gk}">🏋️ Latihan</button></div><div class="hgrid">${HURUF.filter(x => x.mk === gk).map(x => `<button class="hk s0" data-h="${x.id}"><span class="ar">${x.h}</span><small>${esc(x.n)}</small></button>`).join('')}</div></div>`).join('')}
-    <div class="c"><h2>✨ Latihan per sifat</h2><div class="mu">Ketuk sifat untuk penjelasan, huruf-hurufnya, dan latihan (termasuk membedakan dengan sifat lawannya).</div>
-      <div class="chips" style="margin-top:8px">${Object.keys(SIFAT).map(s => `<button class="o sm" data-ms="sf:${s}">${esc(SIFAT[s][0])}</button>`).join('')}</div></div>`;
-  document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => hSheetHuruf(b.dataset.h, null));
-  hPasangMS(null);
-}
-
 // ---------- Masuk ke kelas huruf: peserta (kode kelas) & perwakilan ----------
 function hLanding() {
   $('#sub').textContent = 'Husnul Adaa · Kelas Penyempurnaan Huruf';
@@ -839,4 +827,253 @@ function hViewAkun() {
   }
   $('#haMenu').onclick = () => { stopAll(); tutupSheet(); kePintu(); };
   if ($('#haKeluar')) $('#haKeluar').onclick = () => { if (confirm('Keluar dari akun?')) keluar(); };
+}
+
+// ===================== Materi latihan per bab: makhraj & sifat =====================
+// Penilaian bab memakai data yang sama dengan lembar huruf: h[id].m / h[id].f[sifat] (0 belum, 1 perlu latihan, 2 tepat),
+// ditambah nilai angka h[id].mn / h[id].fn[sifat] (0–100). Huruf mad (Al-Jauf) & ghunnah (Al-Khaisyum) memakai id khusus.
+const BAB_KHUSUS = {
+  madA: { h: 'بَا', n: 'Alif mad' }, madW: { h: 'بُو', n: 'Wau mad' }, madY: { h: 'بِي', n: 'Ya mad' },
+  ghN: { h: 'نّ', n: 'Ghunnah nun' }, ghM: { h: 'مّ', n: 'Ghunnah mim' },
+};
+const BAB_MK = [
+  { id: 'jauf', j: 'Al-Jauf', r: 'Rongga mulut & tenggorokan: huruf mad', ar: 'ا و ي',
+    isi: [['Apa itu Al-Jauf?', 'Al-Jauf adalah rongga kosong di dalam mulut dan tenggorokan. Huruf yang keluar dari sini tidak bertumpu pada satu titik; suaranya selesai ketika napas berhenti. Karena itu huruf mad disebut juga huruf hawaiyyah (udara).'],
+      ['Cara mengucapkan', 'Buka rongga mulut sesuai harakat sebelumnya: terbuka untuk alif, bibir membulat untuk wau, bibir sedikit melebar untuk ya. Alirkan suara lurus, tanpa tekanan dan tanpa dengung, sepanjang dua harakat (mad thabi\'i).']],
+    sub: [{ n: 'Huruf mad', h: ['madA', 'madW', 'madY'], tm: 'Alif sukun setelah fathah, wau sukun setelah dhammah, ya sukun setelah kasrah.' }],
+    salah: 'Panjang kurang atau lebih dari dua harakat; bunyi alif berubah menjadi "e" atau "o"; menambah hamzah atau "h" di akhir mad.',
+    latihan: [['Pendek lalu panjang', 'Ucapkan pendek, lalu panjang dua ketukan jari.', ['بَ — بَا', 'بِ — بِي', 'بُ — بُو', 'تَ — تَا', 'تِ — تِي', 'تُ — تُو']],
+      ['Mad setelah berbagai huruf', 'Jaga panjang yang sama, baik setelah huruf tebal maupun tipis.', ['قَا قِي قُو', 'حَا حِي حُو', 'سَا سِي سُو', 'صَا صِي صُو', 'طَا طِي طُو']]],
+    kata: ['الرَّحْمٰنِ', 'الرَّحِيمِ', 'مَالِكِ', 'نَسْتَعِينُ', 'الضَّالِّينَ'] },
+  { id: 'halq', j: 'Al-Halq', r: 'Tenggorokan: 3 tempat keluar, 6 huruf', ar: 'ء ه ع ح غ خ',
+    isi: [['Apa itu Al-Halq?', 'Al-Halq adalah tenggorokan. Di dalamnya ada tiga tempat keluar huruf, dari yang paling dalam (dekat dada) sampai yang paling dekat ke mulut. Huruf-hurufnya disebut huruf halqiyyah.'],
+      ['Cara merasakan', 'Letakkan jari di leher ketika mengucapkan huruf bersukun: rasakan di bagian mana suara keluar. Semakin ke luar, tempatnya semakin dekat ke pangkal lidah.']],
+    sub: [{ n: 'Aqshal halq (pangkal tenggorokan)', h: ['alif', 'ha2'], tm: 'Bagian tenggorokan yang paling dalam, dekat dada.' },
+      { n: 'Wasathul halq (tengah tenggorokan)', h: ['ain', 'ha'], tm: 'Bagian tengah tenggorokan.' },
+      { n: 'Adnal halq (ujung tenggorokan)', h: ['ghain', 'kha'], tm: 'Bagian tenggorokan yang paling dekat ke mulut.' }],
+    salah: 'ه dibaca seperti ح; ح dibaca seperti ه atau خ; ع dibaca seperti hamzah ("a"); غ dibaca "g" atau "r"; خ dibaca "k".',
+    pas: [['alif', 'ain'], ['ha2', 'ha'], ['ha', 'kha'], ['ghain', 'kha']],
+    kata: ['أَعُوذُ', 'الْحَمْدُ', 'عَلَيْهِمْ', 'غَيْرِ', 'خَلَقَ', 'هُوَ'] },
+  { id: 'lisan', j: 'Al-Lisan', r: 'Lidah: 10 tempat keluar, 18 huruf', ar: 'ق ك ج ش ي ض ل ن ر ط د ت ظ ذ ث ص ز س',
+    isi: [['Apa itu Al-Lisan?', 'Al-Lisan adalah lidah, makhraj yang paling banyak: 10 tempat keluar untuk 18 huruf. Urutannya dari pangkal lidah (paling dalam) sampai ujung lidah.'],
+      ['Cara berlatih', 'Gunakan cermin. Untuk ث ذ ظ ujung lidah harus terlihat sedikit di antara gigi; untuk ض rasakan tepi lidah menempel ke geraham; untuk ق rasakan pangkal lidah naik ke langit-langit lunak.']],
+    sub: [{ n: '1. Pangkal lidah paling dalam', h: ['qaf'], tm: 'Pangkal lidah dengan langit-langit lunak di atasnya.' },
+      { n: '2. Pangkal lidah, sedikit ke depan', h: ['kaf'], tm: 'Sedikit di depan makhraj qaf, dengan langit-langit di atasnya.' },
+      { n: '3. Tengah lidah', h: ['jim', 'syin', 'ya'], tm: 'Tengah lidah dengan langit-langit atas.' },
+      { n: '4. Tepi lidah', h: ['dhad'], tm: 'Salah satu atau kedua tepi lidah dengan gigi geraham atas.' },
+      { n: '5. Tepi depan lidah', h: ['lam'], tm: 'Tepi lidah bagian depan sampai ujungnya dengan gusi gigi atas.' },
+      { n: '6. Ujung lidah (nun)', h: ['nun'], tm: 'Ujung lidah dengan gusi gigi seri atas, sedikit di bawah makhraj lam.' },
+      { n: '7. Ujung lidah (ra)', h: ['ra'], tm: 'Ujung lidah agak ke punggungnya dengan gusi gigi seri atas, sedikit lebih dalam dari nun.' },
+      { n: '8. Ujung lidah & pangkal gigi seri atas', h: ['tha', 'dal', 'ta'], tm: 'Ujung lidah menyentuh pangkal gigi seri atas (gusi bagian dalam).' },
+      { n: '9. Ujung lidah & ujung gigi seri atas', h: ['zha', 'dzal', 'tsa'], tm: 'Ujung lidah menyentuh ujung gigi seri atas; lidah sedikit keluar.' },
+      { n: '10. Ujung lidah dekat gigi seri bawah', h: ['shad', 'zai', 'sin'], tm: 'Ujung lidah dekat gigi seri bawah, dengan celah kecil terhadap gigi seri atas.' }],
+    salah: 'ق dibaca seperti ك; ض dibaca "d" atau seperti ظ; ث ذ ظ dibaca "s" atau "z" karena lidah tidak keluar; ص tertukar dengan س; ر bergetar berlebihan.',
+    pas: [['qaf', 'kaf'], ['dhad', 'dal'], ['dhad', 'zha'], ['tha', 'ta'], ['dzal', 'zai'], ['tsa', 'sin'], ['shad', 'sin'], ['syin', 'sin'], ['lam', 'ra']],
+    kata: ['قُلْ', 'كِتَابٌ', 'جَاءَ', 'الضَّالِّينَ', 'لَمْ', 'نَارًا', 'الطَّارِقُ', 'ذٰلِكَ', 'الصِّرَاطَ'] },
+  { id: 'syafatain', j: 'Asy-Syafatain', r: 'Dua bibir: 2 tempat keluar, 4 huruf', ar: 'ف ب م و',
+    isi: [['Apa itu Asy-Syafatain?', 'Asy-Syafatain adalah dua bibir. Ada dua tempat keluar: bibir bawah dengan gigi seri atas (ف), dan kedua bibir (ب م و).'],
+      ['Membedakan ب م و', 'ب: kedua bibir rapat dengan kuat. م: kedua bibir rapat dengan ringan, disertai dengung. و: kedua bibir membulat dan tidak rapat.']],
+    sub: [{ n: 'Bibir bawah & ujung gigi seri atas', h: ['fa'], tm: 'Bagian dalam bibir bawah menyentuh ujung gigi seri atas.' },
+      { n: 'Kedua bibir', h: ['ba', 'mim', 'wau'], tm: 'ب rapat kuat, م rapat ringan, و membulat tidak rapat.' }],
+    salah: 'ف dibaca "p" atau "v"; ب dibaca "p" (napas keluar); و diucapkan dengan bibir rapat; م tanpa dengung.',
+    pas: [['ba', 'fa'], ['ba', 'mim']],
+    kata: ['فِي', 'بِسْمِ', 'مَا', 'وَلَا', 'فَصَلِّ', 'بَلْ'] },
+  { id: 'khaisyum', j: 'Al-Khaisyum', r: 'Pangkal hidung: ghunnah (dengung)', ar: 'نّ مّ',
+    isi: [['Apa itu Al-Khaisyum?', 'Al-Khaisyum adalah pangkal hidung, tempat keluarnya ghunnah (dengung). Ghunnah bukan huruf tersendiri, tetapi sifat yang melekat pada ن dan م.'],
+      ['Cara merasakan', 'Tutup hidung dengan jari ketika mengucapkan نّ atau مّ: bila suara tertahan, dengungnya sudah benar keluar dari hidung.']],
+    sub: [{ n: 'Ghunnah', h: ['ghN', 'ghM'], tm: 'Paling sempurna ketika نّ dan مّ bertasydid: tahan sekitar dua harakat.' }],
+    salah: 'Dengung terlalu pendek atau tidak ada; dengung muncul pada huruf yang tidak berghunnah.',
+    latihan: [['Tasydid dengan dengung dua harakat', 'Tahan dengung sekitar dua ketukan.', ['أَنَّ', 'إِنَّ', 'أُنَّ', 'أَمَّ', 'إِمَّ', 'أُمَّ']],
+      ['Tutup hidung', 'Ucapkan sambil menutup hidung, lalu lepaskan; rasakan perbedaannya.', ['نّ', 'مّ', 'ثُمَّ', 'عَمَّ']]],
+    kata: ['إِنَّ', 'ثُمَّ', 'النَّاسِ', 'أَمَّا', 'جَنَّاتٍ'] },
+];
+const BAB_SF = [
+  { id: 'jahrhams', j: 'Jahr & Hams', r: 'Napas tertahan atau mengalir', sf: ['jahr', 'hams'], hafal: [['hams', 'فَحَثَّهُ شَخْصٌ سَكَتْ']],
+    isi: [['Pengertian', 'Jahr artinya jelas/nyaring: napas tertahan ketika huruf diucapkan karena makhrajnya kuat menahan. Hams artinya berbisik: napas ikut mengalir bersama huruf karena makhrajnya lemah menahan.'],
+      ['Cara merasakan', 'Ucapkan huruf bersukun sambil meletakkan telapak tangan di depan mulut. Pada huruf hams terasa hembusan napas halus; pada huruf jahr tidak.'],
+      ['Perhatian', 'Hembusan pada hams cukup halus, jangan berlebihan. Huruf jahr seperti د ب ج jangan keluar napas seperti "t" atau "p".']],
+    kata: ['أَعْطَيْنَاكَ', 'يَدْخُلُونَ', 'تَحْتِهَا', 'يَشْكُرُ'] },
+  { id: 'syiddah', j: 'Syiddah, Tawassuth & Rakhawah', r: 'Suara tertahan, sebagian, atau mengalir', sf: ['syiddah', 'tawassuth', 'rakhawah'], hafal: [['syiddah', 'أَجِدْ قَطٍ بَكَتْ'], ['tawassuth', 'لِنْ عُمَرْ']],
+    isi: [['Pengertian', 'Syiddah: suara tertahan sepenuhnya ketika huruf bersukun, sehingga tidak bisa dipanjangkan. Rakhawah: suara mengalir dan bisa dipanjangkan. Tawassuth: di antara keduanya, suara tertahan sebagian.'],
+      ['Cara merasakan', 'Coba panjangkan huruf bersukun: أَتْ berhenti seketika (syiddah), أَسْ bisa mengalir (rakhawah), أَلْ mengalir sebagian (tawassuth).'],
+      ['Hubungan dengan hams', 'ت dan ك bersifat syiddah sekaligus hams: suaranya tertahan, lalu ada sedikit hembusan napas setelah dilepas.']],
+    kata: ['اقْرَأْ', 'يَتْلُو', 'أَنْعَمْتَ', 'أَفْوَاجًا', 'يَخْشَى'] },
+  { id: 'istila', j: "Isti'la' & Istifal", r: 'Tebal atau tipis', sf: ['istila', 'istifal'], hafal: [['istila', 'خُصَّ ضَغْطٍ قِظْ']],
+    isi: [['Pengertian', "Isti'la': pangkal lidah terangkat ke langit-langit ketika mengucapkan huruf, sehingga huruf terdengar tebal (tafkhim). Istifal: lidah turun, huruf terdengar tipis (tarqiq)."],
+      ['Tingkatan tebal', "Huruf isti'la' paling tebal ketika berharakat fathah lalu alif, kemudian fathah, dhammah, sukun, dan paling ringan ketika kasrah, tetapi tetap tebal."],
+      ['Perhatian', 'Huruf istifal jangan ikut ditebalkan, terutama yang berdampingan dengan huruf tebal.']],
+    kata: ['الصِّرَاطَ', 'قُلْ', 'خَلَقَ', 'سَبِّحِ', 'كِتَابٌ'] },
+  { id: 'ithbaq', j: 'Ithbaq & Infitah', r: 'Lidah melekat atau renggang', sf: ['ithbaq', 'infitah'], hafal: [['ithbaq', 'ص ض ط ظ']],
+    isi: [['Pengertian', 'Ithbaq: sebagian besar lidah melekat ke langit-langit sehingga suara terkurung di antara keduanya. Inilah huruf yang paling tebal. Infitah: lidah renggang dari langit-langit.'],
+      ["Hubungan dengan isti'la'", "Semua huruf ithbaq juga isti'la', tetapi tidak semua huruf isti'la' (خ غ ق) adalah ithbaq. Karena itu ص ض ط ظ lebih tebal daripada خ غ ق."]],
+    kata: ['الصِّرَاطَ', 'الضَّالِّينَ', 'الطَّارِقُ', 'ظُلُمَاتٍ'] },
+  { id: 'idzlaq', j: 'Idzlaq & Ishmat', r: 'Ringan atau mantap diucapkan', sf: ['idzlaq', 'ishmat'], hafal: [['idzlaq', 'فِرَّ مِنْ لُبٍّ']],
+    isi: [['Pengertian', 'Idzlaq: huruf yang ringan dan lancar diucapkan karena keluar dari ujung lidah atau bibir. Ishmat: huruf yang lebih berat diucapkan dan perlu kemantapan.'],
+      ['Catatan', 'Sifat ini tidak mengubah cara membaca secara langsung, tetapi membantu memahami mengapa sebagian huruf terasa lebih mudah diucapkan.']],
+    kata: ['رَبِّ', 'مِنْ', 'لَمْ', 'فَلَا'] },
+  { id: 'shafir', j: 'Shafir', r: 'Desis seperti siulan', sf: ['shafir'], hafal: [['shafir', 'ص ز س']],
+    isi: [['Pengertian', 'Shafir: bunyi desis tambahan seperti siulan yang keluar dari celah antara ujung lidah dan gigi seri.'],
+      ['Membedakan', "ص desis tebal (isti'la' dan ithbaq), ز desis bersuara (jahr), س desis tipis berbisik (hams)."]],
+    kata: ['الصِّرَاطَ', 'النَّاسِ', 'زُلْزِلَتِ', 'سَبِّحِ'] },
+  { id: 'qalqalah', j: 'Qalqalah', r: 'Memantul ketika sukun', sf: ['qalqalah'], hafal: [['qalqalah', 'قُطْبُ جَدٍ']],
+    isi: [['Pengertian', 'Qalqalah: memantulkan suara ketika huruf qalqalah bersukun, karena makhrajnya tertutup rapat (syiddah) dan napasnya tertahan (jahr).'],
+      ['Tingkatan', 'Sughra: sukun di tengah kata (يَقْطَعُ). Kubra: sukun karena berhenti di akhir kata (الْفَلَقْ). Akbar: huruf bertasydid di akhir kata yang diwaqafkan (الْحَقّْ).'],
+      ['Perhatian', 'Pantulan tidak boleh menjadi harakat baru (bukan "qa", "qe", atau "qo"). Pantulan mengikuti tebal-tipis hurufnya.']],
+    latihan: [['Tiga tingkatan', 'Pantulan sughra ringan, kubra lebih jelas, akbar paling jelas.', ['يَقْطَعُ', 'يَدْخُلُونَ', 'الْفَلَقْ', 'أَحَدْ', 'الْحَقّْ', 'وَتَبّْ']]],
+    kata: ['الْأَبْتَرُ', 'يَجْعَلْ', 'الْبُرُوجْ'] },
+  { id: 'lin', j: 'Lin', r: 'Lunak', sf: ['lin'], hafal: [['lin', 'و ي']],
+    isi: [['Pengertian', 'Lin: lunak. و dan ي bersukun yang didahului huruf berharakat fathah diucapkan dengan lunak dan mudah.'],
+      ['Perhatian', 'Huruf lin tidak dipanjangkan ketika dibaca bersambung. Ketika berhenti pada kata setelahnya (misal خَوْفْ), boleh dipanjangkan 2, 4, atau 6 harakat (mad lin).']],
+    latihan: [['Huruf lin', 'Lunak, tanpa dipanjangkan.', ['أَوْ', 'أَيْ', 'بَوْ', 'بَيْ', 'خَوْ', 'خَيْ']]],
+    kata: ['خَوْفٍ', 'الْبَيْتِ', 'قُرَيْشٍ', 'الصَّيْفِ'] },
+  { id: 'inhiraf', j: 'Inhiraf', r: 'Aliran suara berbelok', sf: ['inhiraf'], hafal: [['inhiraf', 'ل ر']],
+    isi: [['Pengertian', 'Inhiraf: condong/berbelok. Pada ل suara berbelok ke tepi lidah; pada ر suara berbelok ke punggung lidah dan sedikit ke arah lam.'],
+      ['Perhatian', 'ل jangan dibaca seperti ر, dan ر jangan bergeser menjadi ل atau غ.']],
+    kata: ['قُلْ', 'لَهُ', 'رَبِّكَ', 'عَلَيْهِمْ'] },
+  { id: 'takrir', j: 'Takrir', r: 'Getaran ra cukup sekali', sf: ['takrir'], hafal: [['takrir', 'ر']],
+    isi: [['Pengertian', 'Takrir: lidah cenderung bergetar berulang ketika mengucapkan ر. Sifat ini dikenali untuk dijaga, bukan untuk dilakukan: cukup satu getaran ringan.'],
+      ['Perhatian', 'Getaran berlebihan sering terjadi pada ر bertasydid (الرَّحْمٰنِ) dan ر bersukun (خَيْرْ).']],
+    latihan: [['Ra bertasydid & bersukun', 'Satu getaran saja.', ['أَرَّ', 'إِرَّ', 'أُرَّ', 'أَرْ', 'إِرْ', 'أُرْ']]],
+    kata: ['رَبِّ', 'الرَّحْمٰنِ', 'خَيْرٌ', 'فَرَّ'] },
+  { id: 'tafasysyi', j: 'Tafasysyi', r: 'Angin menyebar', sf: ['tafasysyi'], hafal: [['tafasysyi', 'ش']],
+    isi: [['Pengertian', 'Tafasysyi: angin menyebar di dalam rongga mulut ketika mengucapkan ش.'],
+      ['Perhatian', 'Jangan tertukar dengan س: pada ش tengah lidah terangkat dan angin menyebar luas.']],
+    kata: ['الشَّمْسُ', 'شَيْءٍ', 'نَشْرَحْ'] },
+  { id: 'istithalah', j: 'Istithalah', r: 'Suara memanjang di tepi lidah', sf: ['istithalah'], hafal: [['istithalah', 'ض']],
+    isi: [['Pengertian', 'Istithalah: suara memanjang di sepanjang tepi lidah, dari awal makhraj ض sampai mendekati makhraj ل.'],
+      ['Perhatian', 'ض bukan "d" tebal dan bukan ظ. Rasakan suara mengalir di tepi lidah.']],
+    kata: ['الضَّالِّينَ', 'وَالضُّحَى', 'الْأَرْضِ'] },
+  { id: 'ghunnah', j: 'Ghunnah', r: 'Dengung dari pangkal hidung', sf: ['ghunnah'], hafal: [['ghunnah', 'ن م']],
+    isi: [['Pengertian', 'Ghunnah: dengung yang keluar dari pangkal hidung (al-khaisyum), melekat pada ن dan م.'],
+      ['Kapan paling jelas', "Ghunnah paling sempurna pada نّ dan مّ bertasydid (ditahan sekitar dua harakat), lalu pada ikhfa', idgham bighunnah, dan iqlab."],
+      ['Cara merasakan', 'Tutup hidung dengan jari ketika mengucapkan نّ: suara akan tertahan. Itu tanda dengung keluar dari hidung.']],
+    kata: ['إِنَّ', 'ثُمَّ', 'النَّاسِ', 'أَمَّا'] },
+];
+// Daftar huruf yang dinilai di satu bab: [{id, h, n, key, grup}]
+function hItemBab(B, jenis) {
+  if (jenis === 'mk') return B.sub.flatMap(s => s.h.map(id => { const x = hurufId(id), k = BAB_KHUSUS[id]; return { id, h: x ? x.h : k.h, n: x ? x.n : k.n, key: 'm', grup: s.n, x }; }));
+  return B.sf.flatMap(s => HURUF.filter(x => x.sf.includes(s)).map(x => ({ id: x.id, h: x.h, n: x.n, key: s, grup: SIFAT[s][0], x })));
+}
+const hBabCari = id => { const m = BAB_MK.find(b => b.id === id); return m ? ['mk', m] : ['sf', BAB_SF.find(b => b.id === id)]; };
+const hNilaiItem = (d, it) => it.x ? hNilaiMS(d, it.key) : (d.m || 0);
+const hAngkaItem = (d, it) => { const v = it.key === 'm' ? d.mn : (d.fn || {})[it.key]; return typeof v === 'number' ? v : null; };
+function hProgresBab(p, B, jenis) {
+  const items = hItemBab(B, jenis); if (!p) return { n: items.length, ok: 0, lat: 0, rata: null };
+  let ok = 0, lat = 0; const ang = [];
+  items.forEach(it => { const d = (p.h || {})[it.id] || {}, v = hNilaiItem(d, it), a = hAngkaItem(d, it); if (v === 2) ok++; else if (v === 1) lat++; if (a != null) ang.push(a); });
+  return { n: items.length, ok, lat, rata: ang.length ? Math.round(ang.reduce((s, v) => s + v, 0) / ang.length) : null };
+}
+let H_MPID = null, H_BAB = null;
+const hPesertaMateri = () => H_ROLE === 'peserta' ? H_PESERTA.find(p => p.id === H_SAYA) : H_PESERTA.find(p => p.id === H_MPID);
+function hPilihPesertaHtml() {
+  if (H_ROLE === 'peserta') { const p = hPesertaMateri(); return `<div class="mu" style="margin-top:6px">${p ? `Penilaian: <b>${esc(p.nama)}</b> <span class="tag">Saya</span>` : 'Pilih nama Anda di menu 👤 Akun agar penilaian Anda tampil di setiap bab.'}</div>`; }
+  return `<label>Peserta yang dinilai</label><select id="hmPes"><option value="">— pilih peserta (untuk ceklis & nilai) —</option>${H_KELAS.map(k => { const ps = H_PESERTA.filter(p => p.kelas === k.id); return ps.length ? `<optgroup label="${esc(k.nama)}">${ps.map(p => `<option value="${p.id}"${p.id === H_MPID ? ' selected' : ''}>${esc(p.nama)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`;
+}
+function hPasangPilihPeserta(ulang) { const s = $('#hmPes'); if (s) s.onchange = () => { H_MPID = s.value || null; ulang(); }; }
+function hViewMateri() {
+  if (H_BAB) return hViewBab(H_BAB);
+  const p = hPesertaMateri();
+  const baris = (jenis, B, i) => { const g = hProgresBab(p, B, jenis); return `<div class="row" data-bab="${B.id}" style="cursor:pointer"><div class="g"><b>Bab ${i + 1} · ${esc(B.j)}</b><div class="mu">${esc(B.r)}</div>
+      ${p ? `<div class="mu">✓ ${g.ok}/${g.n} tepat${g.lat ? ` · <span style="color:var(--wn)">${g.lat} perlu latihan</span>` : ''}${g.rata != null ? ` · nilai rata-rata ${g.rata}` : ''}</div>${hBar(g.n ? g.ok * 100 / g.n : 0)}` : ''}</div>
+      <span class="ar f0" style="font-size:20px;max-width:34%;text-align:left;direction:rtl">${jenis === 'mk' ? esc(B.ar) : [...new Set(hItemBab(B, 'sf').map(it => it.h))].slice(0, 6).join(' ')}</span></div>`; };
+  const grup = Object.keys(MAKHRAJ);
+  $('#app').innerHTML = `<div class="c"><h2>📚 Materi latihan makhraj & sifat</h2>
+      <div class="mu">Setiap bab berisi penjelasan, daftar huruf yang bisa diceklis dan dinilai, lalu latihan bertingkat.</div>${hPilihPesertaHtml()}</div>
+    <div class="c"><h2>📍 Bab makhraj</h2>${BAB_MK.map((B, i) => baris('mk', B, i)).join('')}</div>
+    <div class="c"><h2>✨ Bab sifat huruf</h2>${BAB_SF.map((B, i) => baris('sf', B, i)).join('')}</div>
+    <details class="c"><summary><b>🔤 Huruf satu per satu</b></summary>
+      ${grup.map(gk => `<div style="margin-top:10px"><b>${esc(MAKHRAJ[gk])}</b><div class="hgrid">${HURUF.filter(x => x.mk === gk).map(x => `<button class="hk s0" data-h="${x.id}"><span class="ar">${x.h}</span><small>${esc(x.n)}</small></button>`).join('')}</div></div>`).join('')}</details>`;
+  hPasangPilihPeserta(hViewMateri);
+  document.querySelectorAll('[data-bab]').forEach(r => r.onclick = () => { H_BAB = r.dataset.bab; hViewBab(H_BAB); window.scrollTo(0, 0); });
+  document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => hSheetHuruf(b.dataset.h, null));
+}
+// Latihan bertingkat untuk satu bab
+function hLatihanBab(jenis, B) {
+  const v = [H_FATHAH, H_KASRAH, H_DHAMMAH], bentuk = x => x.id === 'alif' ? 'أ' : x.h;
+  const sukun = x => x.id === 'alif' ? 'مَأْ' : 'أَ' + x.h + H_SUKUN;
+  const L = [];
+  if (jenis === 'mk') {
+    const subH = B.sub.map(s => ({ s, xs: s.h.map(hurufId).filter(Boolean) })).filter(g => g.xs.length);
+    if (subH.length) {
+      L.push(['Kenali tempatnya', 'Ucapkan setiap kelompok dengan fathah, kasrah, dan dhammah. Rasakan di mana huruf keluar; gunakan cermin bila perlu.', subH.flatMap(g => v.map(h => g.xs.map(x => bentuk(x) + h).join(' ')))]);
+      L.push(['Huruf bersukun', 'Sukun membuat makhraj paling terasa. Ucapkan pelan dan jelas.', subH.map(g => g.xs.map(sukun).join(' '))]);
+      if (subH.length > 1) L.push(['Urutan dari dalam ke luar', 'Ucapkan berurutan tanpa berhenti, rasakan tempatnya bergeser.', v.map(h => subH.flatMap(g => g.xs).map(x => bentuk(x) + h).join(' '))]);
+    }
+    (B.pas || []).forEach(([a, b]) => { const x = hurufId(a), y = hurufId(b); L.push([`Membedakan ${x.h} dan ${y.h}`, `${x.n}: ${x.tm} — ${y.n}: ${y.tm}`, v.map(h => [x, y, x, y].map(z => bentuk(z) + h).join(' ')).concat([sukun(x) + '  ' + sukun(y)])]); });
+  } else {
+    B.sf.forEach(s => { const xs = HURUF.filter(x => x.sf.includes(s)); L.push([`Rasakan sifat ${SIFAT[s][0]}`, (SIFAT_LATIH[s] || [SIFAT[s][1]])[0], [xs.map(x => bentuk(x) + H_FATHAH).join(' '), xs.map(sukun).join(' ')]]); });
+    const lawan = SIFAT_LAWAN[B.sf[0]];
+    const pas = SIFAT_PASANGAN[B.sf[0]] || [];
+    if (pas.length) L.push([`Membedakan ${SIFAT[B.sf[0]][0]} dan ${SIFAT[lawan][0]}`, 'Ucapkan berpasangan; makhrajnya berdekatan, yang berbeda adalah sifatnya.', pas.flatMap(([a, b]) => { const x = hurufId(a), y = hurufId(b); return [sukun(x) + '  ' + sukun(y), v.map(h => bentuk(x) + h + ' ' + bentuk(y) + h).join('  ')]; })]);
+    B.sf.forEach(s => { const c = (SIFAT_LATIH[s] || [])[1]; if (c && !B.kata) L.push([`Contoh ${SIFAT[s][0]}`, '', c]); });
+  }
+  (B.latihan || []).forEach(l => L.push(l));
+  if (B.kata) L.push(['Dalam kata dari Al-Qur\'an', 'Baca pelan, perhatikan huruf yang sedang dipelajari.', B.kata]);
+  L.push(['Latihan mandiri', 'Rekam suara Anda membaca latihan di atas, dengarkan ulang, lalu bandingkan dengan bacaan ustadz/ustadzah. Ulangi bagian yang masih kurang.', []]);
+  return L.map(([j, ins, items], i) => `<div style="margin-top:12px;border:1px solid var(--bd);border-radius:12px;padding:10px"><b>Latihan ${i + 1} · ${esc(j)}</b>${ins ? `<div class="mu" style="margin-top:2px">${esc(ins)}</div>` : ''}
+    ${items.length ? `<div class="hlat">${items.map(t => `<span class="ar">${esc(t)}</span>`).join('')}</div>` : ''}</div>`).join('');
+}
+function hViewBab(id) {
+  const [jenis, B] = hBabCari(id); if (!B) { H_BAB = null; return hViewMateri(); }
+  const daftar = jenis === 'mk' ? BAB_MK : BAB_SF, i = daftar.indexOf(B), p = hPesertaMateri(), boleh = hBolehNilai() && !!p;
+  const items = hItemBab(B, jenis), catatan = p ? (((p.h || {})['bab_' + B.id] || {}).c || '') : '';
+  const g = hProgresBab(p, B, jenis);
+  const penjelasan = (B.isi || []).map(([j, t]) => `<div style="margin-top:10px"><b>${esc(j)}</b><div style="margin-top:2px;line-height:1.55">${esc(t)}</div></div>`).join('');
+  const bagian = jenis === 'mk'
+    ? B.sub.map(s => `<div style="margin-top:10px;background:var(--q);border:1px solid var(--bd);border-radius:12px;padding:10px"><div class="r" style="align-items:center"><div class="g"><b>${esc(s.n)}</b><div class="mu">${esc(s.tm)}</div></div><span class="ar f0" style="font-size:30px">${s.h.map(id => (hurufId(id) || BAB_KHUSUS[id]).h).join(' ')}</span></div></div>`).join('')
+    : B.sf.map(s => { const xs = HURUF.filter(x => x.sf.includes(s)), hf = (B.hafal || []).find(([k]) => k === s); return `<div style="margin-top:10px;background:var(--q);border:1px solid var(--bd);border-radius:12px;padding:10px"><b>${esc(SIFAT[s][0])}</b> <span class="mu">· ${xs.length} huruf</span><div style="margin-top:2px">${esc(SIFAT[s][1])}</div>
+        ${hf ? `<div class="mu" style="margin-top:4px">Kalimat penghafal: <span class="ar" style="font-size:20px">${esc(hf[1])}</span></div>` : ''}<div class="ar" style="font-size:28px;margin-top:4px;direction:rtl">${xs.map(x => x.h).join(' ')}</div></div>`; }).join('');
+  let grupNow = '';
+  const tabel = items.map(it => {
+    const d = p ? ((p.h || {})[it.id] || {}) : {}, val = p ? hNilaiItem(d, it) : 0, ang = p ? hAngkaItem(d, it) : null;
+    const kepala = it.grup !== grupNow ? (grupNow = it.grup, `<div class="mu" style="margin-top:10px;font-weight:600">${esc(it.grup)}</div>`) : '';
+    return kepala + `<div class="row" style="align-items:center"><button class="o f0" data-bh="${it.x ? it.id : ''}" style="min-width:52px;padding:4px 6px"><span class="ar" style="font-size:28px;line-height:1.4">${it.h}</span></button>
+      <div class="g"><b>${esc(it.n)}</b><div class="mu">${val === 2 ? '✓ tepat' : val === 1 ? '<span style="color:var(--wn)">✗ perlu latihan</span>' : 'belum dinilai'}</div></div>
+      ${boleh ? `<label class="f0" style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0"><input type="checkbox" data-bc="${it.id}|${it.key}" ${val === 2 ? 'checked' : ''} style="width:22px;height:22px;min-height:0"> tepat</label>
+        <input type="number" inputmode="numeric" min="0" max="100" class="f0" data-bn="${it.id}|${it.key}" value="${ang ?? ''}" placeholder="nilai" style="width:72px;min-height:0;padding:6px">`
+      : (p ? `<b class="f0" style="min-width:40px;text-align:right">${ang ?? '–'}</b>` : '')}</div>`;
+  }).join('');
+  $('#app').innerHTML = `<div class="c"><button class="o sm" id="hbKembali">‹ Semua bab</button>
+      <div class="mu" style="margin-top:8px">${jenis === 'mk' ? '📍 Bab makhraj' : '✨ Bab sifat'} ${i + 1} dari ${daftar.length}</div>
+      <h2 style="margin:2px 0 0">${esc(B.j)}</h2><div class="mu">${esc(B.r)}</div></div>
+    <div class="c"><h2>📖 Penjelasan</h2>${penjelasan}${bagian}
+      ${B.salah ? `<div style="margin-top:10px;background:var(--wnb);border-radius:10px;padding:10px"><b>⚠️ Kesalahan yang sering terjadi</b><div style="margin-top:2px">${esc(B.salah)}</div></div>` : ''}</div>
+    <div class="c"><h2>✅ Ceklis & penilaian huruf</h2>${hPilihPesertaHtml()}
+      ${p ? `<div class="mu" style="margin-top:6px">${g.ok} dari ${g.n} huruf tepat${g.lat ? ` · ${g.lat} perlu latihan` : ''}${g.rata != null ? ` · nilai rata-rata ${g.rata}` : ''}</div>${hBar(g.n ? g.ok * 100 / g.n : 0)}` : '<div class="mu" style="margin-top:6px">Pilih peserta di atas untuk mengisi ceklis dan nilai.</div>'}
+      ${boleh ? '<div class="mu" style="margin-top:6px">Centang <b>tepat</b> bila sudah benar. Isi nilai 0–100 bila perlu; huruf bernilai tetapi belum dicentang dihitung <b>perlu latihan</b>. Ketuk huruf untuk materi lengkapnya.</div>' : ''}
+      ${tabel}
+      ${boleh ? `<label>Catatan bab ini</label><textarea id="hbCat" placeholder="misal: ص masih tipis, latih mengangkat pangkal lidah">${esc(catatan)}</textarea>
+        <button class="w100" id="hbSimpan" style="margin-top:10px">Simpan penilaian bab</button>` : (catatan ? `<div style="margin-top:10px;background:var(--wnb);border-radius:10px;padding:10px"><b>📝 Catatan</b><div style="white-space:pre-wrap">${esc(catatan)}</div></div>` : '')}</div>
+    <div class="c"><h2>🏋️ Latihan</h2>${hLatihanBab(jenis, B)}</div>
+    <div class="c r"><button class="o" id="hbPrev" ${i ? '' : 'disabled'}>‹ ${i ? esc(daftar[i - 1].j) : ''}</button><button class="o" id="hbNext" ${i < daftar.length - 1 ? '' : 'disabled'}>${i < daftar.length - 1 ? esc(daftar[i + 1].j) : ''} ›</button></div>`;
+  const ke = id2 => { H_BAB = id2; hViewBab(id2); window.scrollTo(0, 0); };
+  const ubahBelum = () => boleh && !!$('#hbSimpan') && $('#hbSimpan').dataset.ubah === '1';
+  const pergi = fn => { if (ubahBelum() && !confirm('Penilaian bab ini belum disimpan. Tinggalkan tanpa menyimpan?')) return; fn(); };
+  $('#hbKembali').onclick = () => pergi(() => { H_BAB = null; hViewMateri(); window.scrollTo(0, 0); });
+  $('#hbPrev').onclick = () => pergi(() => ke(daftar[i - 1].id));
+  $('#hbNext').onclick = () => pergi(() => ke(daftar[i + 1].id));
+  hPasangPilihPeserta(() => hViewBab(id));
+  document.querySelectorAll('[data-bh]').forEach(b => b.onclick = () => { if (b.dataset.bh) hSheetHuruf(b.dataset.bh, null); });
+  if (!boleh) return;
+  document.querySelectorAll('[data-bc],[data-bn],#hbCat').forEach(el => el.addEventListener('input', () => { $('#hbSimpan').dataset.ubah = '1'; }));
+  $('#hbSimpan').onclick = async () => {
+    const h = Object.assign({}, p.h || {}); let ubah = 0;
+    items.forEach(it => {
+      const d = h[it.id] || {}, sel = `${it.id}|${it.key}`;
+      const cek = $(`[data-bc="${sel}"]`).checked, raw = $(`[data-bn="${sel}"]`).value.trim();
+      const ang = raw === '' ? null : Math.max(0, Math.min(100, Math.round(+raw) || 0));
+      const lama = hNilaiItem(d, it), lamaAng = hAngkaItem(d, it), eksplisit = it.key === 'm' ? (d.m || 0) : ((d.f || {})[it.key] || 0);
+      const baru = cek ? 2 : (ang != null ? 1 : (eksplisit === 1 ? 1 : 0));
+      if (baru === lama && ang === lamaAng) return;
+      const e = Object.assign({}, d, { t: Date.now() });
+      if (it.key === 'm') { e.m = baru; e.mn = ang; } else { e.f = Object.assign({}, d.f || {}, { [it.key]: baru }); e.fn = Object.assign({}, d.fn || {}, { [it.key]: ang }); }
+      h[it.id] = e; ubah++;
+    });
+    const cat = $('#hbCat').value.trim().slice(0, 1000);
+    if (cat !== catatan) { h['bab_' + B.id] = { c: cat, t: Date.now() }; ubah++; }
+    if (!ubah) { toast('Tidak ada perubahan'); return; }
+    $('#hbSimpan').disabled = true; $('#hbSimpan').textContent = 'Menyimpan…';
+    try { await fb.db.collection('hPeserta').doc(p.id).set({ h, diubah: Date.now() }, { merge: true }); p.h = h; hMirror(p); toast(`Penilaian bab ${B.j} disimpan`); hViewBab(id); }
+    catch (e) { toast(errTeks(e)); $('#hbSimpan').disabled = false; $('#hbSimpan').textContent = 'Simpan penilaian bab'; }
+  };
 }
