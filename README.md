@@ -46,6 +46,21 @@ Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI`
 
 Data dari versi sebelumnya (yang tersimpan di HP) bisa dipindahkan lewat **⚙️ Atur → Pindahkan data lama ke Firebase**. Tombol ini muncul di HP yang menyimpan data lama.
 
+## Kelas 🔤 Penyempurnaan Huruf
+Saat aplikasi dibuka, pengguna memilih **📖 Kelas Setoran Tahsin** atau **🔤 Kelas Penyempurnaan Huruf** (tombol **🏠 Menu** di kanan atas untuk kembali ke pilihan ini). Kelas **Kualitas Huruf** menilai makhraj & sifat setiap huruf hijaiyah per peserta (peserta & kelasnya terpisah dari murid tahsin):
+- **👥 Peserta**: buat kelas (folder), tambah peserta, lalu ketuk peserta untuk melihat kisi 28 huruf dan progresnya.
+- Ketuk huruf: status *huruf tunggal* dan *dalam kata* (belum dinilai / perlu latihan / dikuasai), kualitas penyebutan (%), catatan, penjelasan makhraj & sifat, serta latihan (harakat, tanwin, sukun, tasydid, mad, pembeda huruf mirip, dan kata dari Al-Fatihah & Juz 30).
+- **⚡ Tandai cepat**: ketuk huruf langsung mengubah statusnya.
+- **⬇️ Unduh rekap**: tabel Excel/CSV per kelas.
+- **🔑 Kode kelas peserta**: setiap kelas punya kode sendiri (tombol *Buat kode / Bagikan*). Peserta membuka **Kelas Penyempurnaan Huruf → Saya peserta**, memasukkan kode (atau membuka link `?huruf=KODE`), memilih nama, lalu bisa melihat penilaian dirinya dan teman sekelas (baca saja). Kelas lain tidak terlihat. Mengganti kode membuat akses lama tidak berlaku.
+- **🧑‍🏫 Perwakilan kelas**: guru menambahkan nama & email perwakilan per kelas (*Perwakilan: Atur*). Perwakilan masuk lewat *Saya ustadz/ustadzah atau perwakilan* (email terverifikasi) dan hanya bisa melihat & menilai kelas yang diberikan.
+- **📊 Ringkasan huruf** per kelas: huruf yang paling perlu latihan, status setiap huruf (jumlah peserta yang menguasai / perlu latihan), rincian per peserta, serta penilaian per makhraj dan per sifat.
+- **🎯 Penilaian makhraj & sifat**: di lembar huruf, tandai makhraj dan setiap sifat huruf itu (✓ tepat / ✗ perlu latihan). Hasilnya dirangkum per makhraj dan per sifat (per peserta dan per kelas), dan setiap makhraj/sifat punya latihan sendiri (termasuk membedakan sifat dengan lawannya).
+- **🔗 Link progres**: link baca-saja untuk peserta (tanpa login) berisi progres, catatan, makhraj & sifat, dan latihan. Bisa dimatikan kapan saja.
+- **📖 Materi**: 5 bab makhraj (Al-Jauf, Al-Halq, Al-Lisan, Asy-Syafatain, Al-Khaisyum) dan 13 bab sifat. Setiap bab berisi penjelasan, daftar huruf yang bisa diceklis (tepat) dan diberi nilai 0–100 untuk peserta yang dipilih, catatan bab, lalu latihan bertingkat. Hasilnya ikut ke ringkasan makhraj & sifat.
+
+Fitur ini memakai koleksi `hKelas`, `hPeserta`, `hProgres`, `hKode`, `hAkses`, dan `hWakil`; pasang ulang `firestore.rules` agar bisa dipakai.
+
 ## Alur pakai
 
 ### Alur setoran

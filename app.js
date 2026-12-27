@@ -125,7 +125,9 @@ const sudahDinilai = r => r.status === 'dinilai';
 const P_LABEL = { menunggu: 'Wajib kirim perbaikan', ulang: 'Perbaikan diulang', masuk: 'Perbaikan sedang disimak', diterima: 'Perbaikan diterima' };
 const perluPerbaikan = r => r.pStatus === 'menunggu' || r.pStatus === 'ulang';
 const pillPerbaikan = r => r.pStatus ? `<span class="pill${r.pStatus === 'diterima' ? ' ok' : ''}">${P_LABEL[r.pStatus]}</span>` : '';
-const audioIds = s => [s.audioMurid, s.audioGuru, ...(s.pList || []).flatMap(p => [p.audio, p.audioGuru])].filter(Boolean).map(a => a.id);
+// Koreksi suara guru pada perbaikan bisa lebih dari satu (audioGuruList); data lama hanya audioGuru
+const agList = p => (p && (p.audioGuruList || (p.audioGuru ? [p.audioGuru] : []))) || [];
+const audioIds = s => [...new Set([s.audioMurid, s.audioGuru, ...(s.pList || []).flatMap(p => [p.audio, ...agList(p)])].filter(Boolean).map(a => a.id))];
 // murid/{sid}.tunda = id setoran yang rekaman perbaikannya belum dikirim. Aturan database menolak setoran baru
 // selama setoran itu masih berstatus menunggu/ulang. Diatur otomatis oleh sinkronTunda() di aplikasi guru.
 const tglDari = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -700,7 +702,7 @@ function riwayatPerbaikanHtml(r) {
     ${p.pesan ? `<div class="mu">Pesan murid: ${esc(p.pesan)}</div>` : ''}
     ${pemutarHtml(p.audio, '🎧 Rekaman perbaikan')}
     ${p.catatan ? `<div style="margin-top:6px"><b>Catatan guru:</b> ${esc(p.catatan)}</div>` : ''}
-    ${pemutarHtml(p.audioGuru, '🎙️ Koreksi suara guru')}</div>`).join('');
+    ${agList(p).map((a, j, all) => pemutarHtml(a, '🎙️ Koreksi suara guru' + (all.length > 1 ? ` ${j + 1}` : ''))).join('')}</div>`).join('');
 }
 // Guru menyimak rekaman perbaikan terakhir
 async function simakPerbaikan(id) {
@@ -719,12 +721,28 @@ async function simakPerbaikan(id) {
     <label>Catatan untuk murid (opsional)</label>
     <div class="chips" style="margin-bottom:6px">${chipsFrasa(['Alhamdulillah, perbaikan sudah baik.', 'Masih ada yang perlu diperbaiki.', 'Dengarkan lagi koreksi suara dari guru.'], 'data-pc')}</div>
     <textarea id="pCat" placeholder="misal: mad sudah benar, makhraj ع masih perlu latihan"></textarea>
-    <label>🎙️ Koreksi suara (opsional)</label><div id="pRekG"></div>
+    <label>🎙️ Koreksi suara (opsional, boleh lebih dari satu rekaman)</label><div id="pKlip"></div><div id="pRekG"></div>
     <div class="r" style="margin-top:12px"><button class="d" id="pUlang">🔁 Minta ulang</button><button id="pTerima">✅ Terima</button></div>
     <button class="o w100" id="pTutup" style="margin-top:8px">Tutup</button>`);
   isiPemutar($('#sheetIn'));
-  let gb = null;
-  const perekam = pasangPerekam($('#pRekG'), { blob: null, label: 'Koreksi suara', onBlob: b => gb = b });
+  const klip = [];
+  let perekam;
+  const gambarKlip = () => {
+    const el = $('#pKlip'); if (!el) return;
+    el.innerHTML = klip.map((b, i) => `<div class="aud" style="margin-bottom:8px"><div class="t">🎙️ Koreksi suara ${i + 1} · ${b._dur ? fmtDur(b._dur) + ' · ' : ''}${fmtMB(b.size)}</div>
+      <audio controls src="${b._url}"></audio><div class="ab"><button class="o sm" data-kx="${i}">🗑️ Hapus</button></div></div>`).join('');
+    el.querySelectorAll('[data-kx]').forEach(x => x.onclick = () => { if (!confirm('Hapus rekaman ini?')) return; const [b] = klip.splice(+x.dataset.kx, 1); URL.revokeObjectURL(b._url); gambarKlip(); pasangBaru(); });
+  };
+  // Setiap rekaman yang selesai masuk ke daftar, lalu perekam disiapkan lagi untuk rekaman berikutnya
+  const pasangBaru = () => {
+    perekam = pasangPerekam($('#pRekG'), { blob: null, label: 'Koreksi suara', onBlob: b => {
+      if (!b) return;
+      b._url = URL.createObjectURL(b); klip.push(b);
+      setTimeout(() => { gambarKlip(); pasangBaru(); if (klip.length === 1) toast('Rekaman tersimpan. Bisa menambah rekaman lagi bila perlu.'); }, 0);
+    } });
+    if (klip.length) $('#pRekG').insertAdjacentHTML('afterbegin', '<div class="mu" style="margin-bottom:6px">➕ Tambah rekaman koreksi lagi:</div>');
+  };
+  pasangBaru();
   document.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => tambahTeks($('#pCat'), b.dataset.pc));
   $('#pTutup').onclick = tutupSheet;
   const putuskan = async hasil => {
@@ -732,8 +750,9 @@ async function simakPerbaikan(id) {
     const btn = hasil === 'diterima' ? $('#pTerima') : $('#pUlang');
     $('#pTerima').disabled = $('#pUlang').disabled = true;
     try {
-      const ag = gb ? await unggahAudio(gb, r.sid, x => btn.textContent = `Mengunggah ${Math.round(x * 100)}%`) : null;
-      const pList = r.pList.map((x, i) => i === n - 1 ? Object.assign({}, x, { hasil, catatan: $('#pCat').value.trim(), audioGuru: ag, tSimak: Date.now(), penilai: ME.email, penilaiNama: namaSaya() }) : x);
+      const ags = [];
+      for (let k = 0; k < klip.length; k++) ags.push(await unggahAudio(klip[k], r.sid, x => btn.textContent = `Mengunggah${klip.length > 1 ? ` ${k + 1}/${klip.length}` : ''} ${Math.round(x * 100)}%`));
+      const pList = r.pList.map((x, i) => i === n - 1 ? Object.assign({}, x, { hasil, catatan: $('#pCat').value.trim(), audioGuru: ags[0] || null, audioGuruList: ags, tSimak: Date.now(), penilai: ME.email, penilaiNama: namaSaya() }) : x);
       const pStatus = hasil === 'diterima' ? 'diterima' : 'ulang';
       await fb.db.collection('setoran').doc(id).update({ pStatus, pList });
       sheetLaporan(hasil === 'diterima' ? '✅ Perbaikan diterima' : '🔁 Perbaikan diminta ulang',
@@ -915,6 +934,13 @@ function mulaiGuru(u) {
   unsub.push(db.collection('setoran').orderBy('dibuat', 'desc').limit(500).onSnapshot(s => {
     SETORAN = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segarkan(); sinkronTunda();
   }, gagal));
+  // Kelas yang dipilih di pintu masuk: setoran tahsin, atau penyempurnaan huruf (huruf.js)
+  judulApp();
+  gantiFitur(PINTU === 'huruf' ? 'huruf' : 'tahsin');
+  terimaShare();
+  bukaDariLink();
+}
+function navTahsinGuru() {
   pasangNav([
     { id: 'masuk', i: '📥', n: 'Setoran', f: viewMasuk },
     { id: 'nilai', i: '📝', n: 'Penilaian', f: viewNilai },
@@ -923,8 +949,6 @@ function mulaiGuru(u) {
     { id: 'atur', i: '⚙️', n: 'Atur', f: viewAtur },
   ]);
   keTab('masuk');
-  terimaShare();
-  bukaDariLink();
 }
 
 // ----- Setoran masuk -----
@@ -1511,7 +1535,7 @@ function viewAtur() {
         b.textContent = `Menghapus ${i + 1}/${target.length}…`;
         for (const a of audioIds(s)) await hapusAudio(a);
         const upd = { audioMurid: null, audioGuru: null, audioDihapus: true };
-        if (s.pList) upd.pList = s.pList.map(p => Object.assign({}, p, { audio: null, audioGuru: null }));
+        if (s.pList) upd.pList = s.pList.map(p => Object.assign({}, p, { audio: null, audioGuru: null, audioGuruList: [] }));
         await fb.db.collection('setoran').doc(s.id).update(upd);
       }
       toast('Audio lama dihapus');
@@ -1653,12 +1677,53 @@ function mulaiMurid(u) {
     ME.sid = a.data().sid; jalankanMurid();
   }).catch(e => viewGabung(errTeks(e)));
 }
+// ---------- Pintu masuk: pilih kelas (setoran tahsin / penyempurnaan huruf) ----------
+// Ditampilkan setiap kali aplikasi dibuka. PINTU hanya disimpan di memori.
+let PINTU = null;
+function judulApp() {
+  const h = document.querySelector('header h1'); if (h) h.textContent = PINTU === 'huruf' ? '🔤 Penyempurnaan Huruf' : PINTU === 'tahsin' ? '📖 Catatan Tahsin' : '📚 Husnul Adaa';
+  let b = $('#menuBtn');
+  if (fb && fb.auth.currentUser && PINTU) {
+    if (!b) { document.querySelector('header').insertAdjacentHTML('beforeend', '<button class="o sm f0" id="menuBtn" style="white-space:nowrap">🏠 Menu</button>'); b = $('#menuBtn'); }
+    b.onclick = () => { stopAll(); tutupSheet(); kePintu(); };
+  } else if (b) b.remove();
+}
+function kePintu() { PINTU = null; ROLE = null; $('#nav').style.display = 'none'; judulApp(); viewPintu(); }
+function viewPintu() {
+  $('#sub').textContent = 'Husnul Adaa · Pembelajaran Al-Qur\'an';
+  say(`<h2>Assalamu'alaikum 👋</h2><div class="mu">Mau masuk ke kelas mana?</div>
+    <button class="big2" id="pTahsin">📖 Kelas Setoran Tahsin<small>Kirim setoran bacaan, penilaian, koreksi & perbaikan</small></button>
+    <button class="big2 o" id="pHuruf">🔤 Kelas Penyempurnaan Huruf<small>Penilaian makhraj & sifat huruf hijaiyah, dengan latihan</small></button>`);
+  $('#pTahsin').onclick = () => masukPintu('tahsin');
+  $('#pHuruf').onclick = () => masukPintu('huruf');
+}
+function masukPintu(p) {
+  PINTU = p; judulApp();
+  const u = fb.auth.currentUser;
+  if (!u) return p === 'huruf' ? hLanding() : viewLanding();
+  if (u.isAnonymous) {
+    if (p === 'tahsin') return mulaiMurid(u);
+    return hMulaiPeserta(u);
+    // Perangkat murid tahsin: kelas huruf dikelola ustadz/ustadzah
+    say(`<h2>🔤 Kelas Penyempurnaan Huruf</h2>
+      <div>Kelas ini diisi dan dinilai oleh ustadz/ustadzah. Perangkat ini sedang masuk sebagai <b>murid tahsin</b>.</div>
+      <button class="w100" id="hgLogin" style="margin-top:12px">Masuk sebagai ustadz/ustadzah</button>
+      <button class="o w100" id="hgBalik" style="margin-top:8px">Kembali</button>
+      <div class="mu" style="margin-top:8px">Bila masuk sebagai ustadz/ustadzah, perangkat ini keluar dari akun murid; untuk menyetor lagi perlu kode kelas.</div>`);
+    $('#hgBalik').onclick = kePintu;
+    $('#hgLogin').onclick = () => { if (confirm('Keluar dari akun murid di perangkat ini?')) { PINTU = 'huruf'; fb.auth.signOut(); } };
+    return;
+  }
+  cekGuru(u);
+}
 function viewLanding() {
   $('#sub').textContent = 'Husnul Adaa · Setoran & penilaian bacaan Al-Qur\'an';
-  say(`<h2>Assalamu'alaikum 👋</h2><div class="mu">Silakan pilih:</div>
+  say(`<h2>📖 Kelas Setoran Tahsin</h2><div class="mu">Silakan pilih:</div>
     <button class="big2" id="lMurid">🎙️ Saya murid<small>Kirim setoran bacaan & lihat hasil koreksi</small></button>
     <button class="big2 o" id="lGuru">📝 Saya ustadz/ustadzah<small>Menilai setoran murid</small></button>
-    <div id="lVideo">${tombolVideo('lVid', '')}</div>`);
+    <div id="lVideo">${tombolVideo('lVid', '')}</div>
+    <button class="o w100" id="lPintu" style="margin-top:8px">‹ Kembali ke pilihan kelas</button>`);
+  $('#lPintu').onclick = kePintu;
   $('#lMurid').onclick = () => viewGabung();
   const pasangV = () => { const el = $('#lVideo'); if (!el) return; el.innerHTML = tombolVideo('lVid', ''); if ($('#lVid')) $('#lVid').onclick = sheetVideo; };
   pasangV(); muatVideo().then(pasangV);
@@ -1958,8 +2023,8 @@ function authErr(e) {
   })[c] || (e && e.message) || String(e);
 }
 function viewLoginGuru() {
-  say(`<h2>Masuk sebagai ustadz/ustadzah</h2>
-    <div class="mu">Gunakan email yang didaftarkan sebagai guru di pengaturan aplikasi.</div>
+  say(`<h2>${PINTU === 'huruf' ? 'Masuk sebagai ustadz/ustadzah atau perwakilan' : 'Masuk sebagai ustadz/ustadzah'}</h2>
+    <div class="mu">${PINTU === 'huruf' ? 'Gunakan email yang didaftarkan sebagai guru, atau email perwakilan yang ditambahkan guru di kelas huruf.' : 'Gunakan email yang didaftarkan sebagai guru di pengaturan aplikasi.'}</div>
     <div id="lMsg" style="color:var(--rd);margin-top:6px"></div>
     <label>Email</label><input id="em" type="email" autocomplete="email" autocapitalize="none">
     <label>Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="minimal 6 karakter">
@@ -1977,11 +2042,12 @@ function viewLoginGuru() {
     const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
     fb.auth.signInWithPopup(p).catch(e => { if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) msg(authErr(e)); });
   };
-  $('#bk').onclick = viewLanding;
+  $('#bk').onclick = () => PINTU === 'huruf' ? hLanding() : viewLanding();
 }
 async function cekGuru(u) {
   const email = (u.email || '').toLowerCase();
   const bukan = () => {
+    if (PINTU === 'huruf') { say(`<h2>Akun belum terdaftar</h2><div class="mu">${esc(u.email)} tidak terdaftar sebagai ustadz/ustadzah atau perwakilan kelas huruf. Minta guru menambahkan email ini di kelas huruf (👥 Peserta → kelas → Perwakilan: Atur). Peserta silakan masuk lewat <b>Saya peserta</b> dengan kode kelas.</div><button class="w100" id="x" style="margin-top:10px">Keluar</button>`); $('#x').onclick = keluar; return; }
     say(`<h2>Bukan akun guru</h2><div class="mu">${esc(u.email)} tidak terdaftar sebagai ustadz/ustadzah. Minta guru utama menambahkan email ini di ⚙️ Atur → Ustadz/ustadzah. Murid silakan masuk lewat <b>Saya murid</b> dengan kode kelas.</div><button class="w100" id="x" style="margin-top:10px">Keluar</button>`);
     $('#x').onclick = keluar;
   };
@@ -2001,11 +2067,15 @@ async function cekGuru(u) {
     const d = await fb.db.collection('config').doc('guru').get();
     if (d.exists && (d.data().emails || []).includes(email)) return mulaiGuru(u);
   } catch (e) { }
+  // Perwakilan kelas huruf: hanya kelas tertentu
+  if (PINTU === 'huruf') {
+    try { const w = await fb.db.collection('hWakil').doc(email).get(); if (w.exists && (w.data().kelas || []).length) return hMulaiWakil(u, w.data()); } catch (e) { }
+  }
   bukan();
 }
 function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; if (typeof stopPenuh === 'function') stopPenuh(); const bb = document.getElementById('bayarBar'); if (bb) bb.remove(); }
 function keluar() {
-  stopAll(); MURID = []; SETORAN = []; KELAS = null; clearTimeout(toast.h); $('#toast span').style.display = 'none'; ROLE = null; ME = {}; kirim = null; kirimAudio = null;
+  stopAll(); FITUR = 'tahsin'; PINTU = null; MURID = []; SETORAN = []; KELAS = null; clearTimeout(toast.h); $('#toast span').style.display = 'none'; ROLE = null; ME = {}; kirim = null; kirimAudio = null;
   localStorage.removeItem(KIRIM_KEY);
   fb.auth.signOut();
 }
@@ -2030,9 +2100,24 @@ function keluar() {
   firebase.initializeApp(cfg);
   fb = { auth: firebase.auth(), db: firebase.firestore() };
   fb.db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+  // Link progres peserta kelas huruf: halaman baca saja, tanpa login
+  const tokenProgres = new URLSearchParams(location.search).get('progres');
+  if (tokenProgres) {
+    // huruf.js dimuat setelah app.js: tunggu sampai semua skrip siap
+    const buka = () => hViewProgres(tokenProgres.replace(/[^a-z0-9]/g, '').slice(0, 40));
+    if (typeof hViewProgres === 'function') buka(); else document.addEventListener('DOMContentLoaded', buka);
+    return;
+  }
   fb.auth.onAuthStateChanged(u => {
     stopAll(); tutupSheet();
-    if (!u) { $('#nav').style.display = 'none'; ROLE = null; return viewLanding(); }
-    if (u.isAnonymous) mulaiMurid(u); else cekGuru(u);
+    // Link setoran / voice note yang dibagikan langsung ke kelas tahsin; selain itu tampilkan pilihan kelas
+    if (!PINTU && (location.hash.includes('s=') || new URLSearchParams(location.search).has('shared'))) PINTU = 'tahsin';
+    // Link kode kelas huruf (?huruf=KODE): langsung ke kelas penyempurnaan huruf sebagai peserta
+    const kodeHuruf = new URLSearchParams(location.search).get('huruf');
+    if (!PINTU && kodeHuruf) { PINTU = 'huruf'; H_KODE_URL = hNormKode(kodeHuruf); history.replaceState(null, '', location.pathname); }
+    judulApp();
+    if (!u) { $('#nav').style.display = 'none'; ROLE = null; return PINTU === 'huruf' ? (H_KODE_URL ? hViewGabung() : hLanding()) : PINTU === 'tahsin' ? viewLanding() : viewPintu(); }
+    if (!PINTU) return viewPintu();
+    if (u.isAnonymous) { if (PINTU === 'huruf') return masukPintu('huruf'); mulaiMurid(u); } else cekGuru(u);
   });
 })();
