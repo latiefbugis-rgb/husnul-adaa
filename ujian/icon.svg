@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#16305c"/>
+  <!-- mikrofon -->
+  <g fill="none" stroke="#f2b632" stroke-width="18" stroke-linecap="round">
+    <path d="M194 178v12a62 62 0 0 0 124 0v-12M256 252v34"/>
+  </g>
+  <rect x="220" y="84" width="72" height="136" rx="36" fill="#f2b632"/>
+  <!-- mushaf terbuka -->
+  <path d="M256 312C216 282 158 274 96 284v124c62-10 120-2 160 28z" fill="#fff"/>
+  <path d="M256 312c40-30 98-38 160-28v124c-62-10-120-2-160 28z" fill="#dfe8f7"/>
+  <g fill="none" stroke="#16305c" stroke-width="10" stroke-linecap="round" opacity=".55">
+    <path d="M126 320c36-3 70 2 100 16M126 358c36-3 70 2 100 16M386 320c-36-3-70 2-100 16M386 358c-36-3-70 2-100 16"/>
+  </g>
+</svg>
