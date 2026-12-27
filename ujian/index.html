@@ -70,14 +70,28 @@ button:disabled{opacity:.45;cursor:default}
 .panel .atas{display:flex;align-items:center;gap:10px}
 .panel .g{flex:1;min-width:0}
 .panel .big{font-size:36px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.kat .jd{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.jd{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .min{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
 .min button{background:var(--rdb);color:var(--rd);font-size:18px;font-weight:700;min-height:50px;padding:0;touch-action:manipulation}
 .min button:active{background:var(--rd);color:var(--card)}
-.er{display:grid;grid-template-columns:34px 1fr 44px;gap:4px 6px;align-items:center;margin-top:8px}
-.er b{color:var(--rd);font-size:17px;text-align:center}
+.min button.on{background:var(--rd);color:var(--card)}
+.er{display:grid;grid-template-columns:34px 1fr 44px;gap:2px 6px;align-items:center;border-top:1px solid var(--bd);padding:8px 0}
+.er:first-child{border-top:0}
+.er b{color:var(--rd);font-size:18px;text-align:center}
 .er button{padding:0;background:transparent;color:var(--mu);font-size:18px}
-.er button.wk{grid-column:2;justify-self:start;min-height:28px;font-size:12px;font-weight:500;color:var(--p);text-align:left}
+.er button.isi{color:var(--tx);font-size:15px;font-weight:400;text-align:left;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.er button.isi .ar{font-size:23px;line-height:1.7}
+.er button.wk{grid-column:2;justify-self:start;min-height:36px;font-size:13px;font-weight:600;color:var(--p)}
+.ar{font-family:"Scheherazade New","Noto Naskh Arabic","Geeza Pro",serif;direction:rtl;unicode-bidi:isolate}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:6px 12px;font-size:14px;font-weight:500;background:transparent;color:var(--tx);border:1px solid var(--bd);border-radius:20px}
+.chips button.on{background:var(--p);color:var(--pt);border-color:var(--p)}
+.mushaf .w{cursor:pointer;border-radius:6px;padding:0 2px;-webkit-tap-highlight-color:transparent}
+.mushaf .w.err{background:var(--rdb);color:var(--rd)}
+.mushaf .w.sel{background:var(--sel);color:inherit;outline:2px solid var(--p)}
+#selbar{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;justify-content:center;padding:0 12px}
+#selbar>div{display:flex;gap:8px;align-items:center;max-width:696px;width:100%;background:var(--tx);color:var(--bg);border-radius:14px;padding:8px 8px 8px 14px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#selbar span{flex:1;font-size:14px}#selbar button.o{color:var(--bg);border-color:currentColor}
 /* tabel */
 .scroll{overflow-x:auto;margin:8px -12px 0;padding:0 12px}
 table{width:100%;border-collapse:collapse;font-size:14px}

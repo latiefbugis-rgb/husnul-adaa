@@ -10,11 +10,21 @@ const KATEGORI = [
   { id: 'waqaf', n: "Waqaf & ibtida'", s: 'Waqaf' },
 ];
 const POIN_AWAL = 100;
+const UMUM = { id: 'umum', n: 'Umum', s: 'Umum' }; // kesalahan tanpa jenis
+const jenisDari = id => KATEGORI.find(c => c.id === id) || UMUM;
+const FRASA = {
+  makhraj: ['keluarkan dari makhraj yang benar', 'tertukar dengan huruf yang mirip', 'ujung lidah belum keluar'],
+  sifat: ['kurang tebal', 'huruf tipis dibaca tebal', 'hams kurang terdengar', 'qalqalah kurang memantul'],
+  hukum: ['kurang panjang', 'terlalu panjang', 'dengung kurang', 'ikhfa belum samar', 'idgham belum dilebur', 'izhar kurang jelas'],
+  waqaf: ['berhenti di tempat yang kurang tepat', 'memulai dari tempat yang kurang tepat', 'akhir kata belum disukunkan'],
+  umum: ['harakat keliru', 'ada huruf atau kata yang terlewat', 'terbata-bata', 'mengulang bacaan'],
+};
 const BASE_URL = location.origin + location.pathname;
 const fmtTgl = s => new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 const tglHariIni = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const urutAbsen = (a, b) => (a.no || 9999) - (b.no || 9999) || a.nama.localeCompare(b.nama, 'id');
 const pesertaKelas = k => Object.entries((k || {}).peserta || {}).map(([pid, p]) => ({ pid, no: p.no, nama: p.nama })).sort(urutAbsen);
+const namaKls = n => /^(kelas|kls|halaqah|kelompok)\b/i.test(n) ? n : 'Kelas ' + n;
 const nilaiDari = salah => Math.max(0, POIN_AWAL - salah.reduce((a, e) => a + e.p, 0));
 
 let fb = null, PENGUJI = null; // PENGUJI = { email } bila masuk sebagai penguji
@@ -32,20 +42,37 @@ function quran() {
 }
 const soalLabel = b => `QS ${b.nama} ${b.a1}${b.a2 !== b.a1 ? '–' + b.a2 : ''}`;
 const bacaanLabel = u => u.bacaan.map(soalLabel).join(', ');
-function mushafHtml(bacaan) {
+const parseK = k => k.split(':').map(Number); // "surah:ayat:kata"
+const urutKunci = a => [...a].sort((x, y) => { const p = parseK(x), q = parseK(y); return p[0] - q[0] || p[1] - q[1] || p[2] - q[2]; });
+const kata = k => { const [s, a, i] = parseK(k); return Q[s - 1].verses[a - 1].text.split(' ')[i]; };
+// Posisi kata yang salah: "QS Al-Jinn ayat 3, kata ke-4"
+function posisi(e, u) {
+  const m = new Map();
+  urutKunci(e.ws || []).forEach(k => { const [s, a, i] = parseK(k), key = s + ':' + a; m.set(key, [...(m.get(key) || []), i + 1]); });
+  return [...m].map(([key, n]) => {
+    const [s, a] = key.split(':').map(Number), b = u.bacaan.find(x => x.s === s);
+    const urut = n.length > 2 && n[n.length - 1] - n[0] === n.length - 1 ? n[0] + '–' + n[n.length - 1] : n.join(', ').replace(/, (\d+)$/, ' dan $1');
+    return `${b ? 'QS ' + b.nama + ' ' : ''}ayat ${a}, kata ke-${urut}`;
+  }).join('; ');
+}
+// Untuk dokumen: tanda khusus mushaf diganti harakat biasa agar terbaca di semua program
+const arBiasa = t => String(t || '').replace(/\u06E1/g, '\u0652').replace(/\u08F0/g, '\u064B').replace(/\u08F1/g, '\u064C').replace(/\u08F2/g, '\u064D').replace(/\u0671/g, '\u0627').replace(/[\u06D6-\u06ED\u08D3-\u08FF]/g, '');
+// tanda (opsional): Map kunci kata → jumlah kesalahan; kata menjadi bisa ditekan
+function mushafHtml(bacaan, tanda) {
   return bacaan.map(b => {
     const su = Q[b.s - 1]; let h = `<span class="sh">سُورَةُ ${su.name}</span>`;
     if (b.a1 === 1 && b.s !== 1 && b.s !== 9) h += '<span class="bsm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</span>';
-    for (let a = b.a1; a <= b.a2; a++) h += `${esc(su.verses[a - 1].text)} <span class="an">﴿${String(a).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d])}﴾</span> `;
+    for (let a = b.a1; a <= b.a2; a++) h += `${tanda ? su.verses[a - 1].text.split(' ').map((w, i) => { const k = `${b.s}:${a}:${i}`, n = tanda.get(k); return `<span class="w${n ? ' err' : ''}" data-k="${k}">${esc(w)}</span>`; }).join(' ') : esc(su.verses[a - 1].text)} <span class="an">﴿${String(a).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d])}﴾</span> `;
     return `<div class="mushaf" lang="ar">${h}</div>`;
   }).join('');
 }
 
 // ---------- Perkakas tampilan ----------
 function toast(m) { const s = $('#toast span'); s.textContent = m; s.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => s.hidden = true, 3500); }
-function sheet(html) { $('#sheetIn').innerHTML = html; $('#sheet').hidden = false; $('#sheetIn').scrollTop = 0; $$('#sheetIn [data-tutup]').forEach(b => b.onclick = tutupSheet); }
-function tutupSheet() { $('#sheet').hidden = true; $('#sheetIn').innerHTML = ''; }
-$('#sheet').onclick = e => { if (e.target.id === 'sheet') tutupSheet(); };
+let saatTutup = null, sheetKunci = false; // sheetKunci: ketukan di luar lembar tidak menutup (isian tidak hilang)
+function sheet(html) { sheetKunci = false; $('#sheetIn').innerHTML = html; $('#sheet').hidden = false; $('#sheetIn').scrollTop = 0; $$('#sheetIn [data-tutup]').forEach(b => b.onclick = tutupSheet); }
+function tutupSheet() { $('#sheet').hidden = true; $('#sheetIn').innerHTML = ''; const f = saatTutup; saatTutup = null; if (f) f(); }
+$('#sheet').onclick = e => { if (e.target.id === 'sheet' && !sheetKunci) tutupSheet(); };
 function layar(html) {
   if (perekam) { perekam.berhenti(); perekam = null; }
   adaRekaman = false; $('#app').innerHTML = html;
@@ -115,7 +142,7 @@ function viewKelasPeserta() {
 }
 function viewNama() {
   const list = pesertaKelas(ps.kelas);
-  kartu(`<h2>Pilih nama Anda</h2><div class="mu">Kelas ${esc(ps.kelas.nama)}</div>
+  kartu(`<h2>Pilih nama Anda</h2><div class="mu">${esc(namaKls(ps.kelas.nama))}</div>
     ${list.length > 10 ? '<input id="cari" class="mt" placeholder="Cari nama" aria-label="Cari nama" autocomplete="off">' : ''}
     <div class="list">${list.map(p => `<button data-p="${esc(p.pid)}"><span class="no">${p.no || ''}</span><span class="g">${esc(p.nama)}</span></button>`).join('') || '<div class="empty">Belum ada peserta di kelas ini.</div>'}</div>
     <div class="mu mt">Nama Anda tidak ada? Hubungi penguji.</div><button class="o w100 mt" id="balik">Ganti kelas</button>`);
@@ -126,7 +153,7 @@ function viewNama() {
 function pilihUjian() {
   const u = ujianKelas(ps.kelas.id);
   if (u.length === 1) return viewKirim(u[0]);
-  kartu(`<h2>Pilih ujian</h2><div class="mu">${esc(ps.p.nama)} · Kelas ${esc(ps.kelas.nama)}</div>
+  kartu(`<h2>Pilih ujian</h2><div class="mu">${esc(ps.p.nama)} · ${esc(namaKls(ps.kelas.nama))}</div>
     <div class="list">${u.map(x => `<button data-u="${x.id}"><span class="g">${esc(x.judul)}<small>${esc(bacaanLabel(x))}</small></span>›</button>`).join('')}</div>
     <button class="o w100 mt" id="balik">Ganti nama</button>`);
   $$('[data-u]').forEach(b => b.onclick = () => viewKirim(u.find(x => x.id === b.dataset.u)));
@@ -134,7 +161,7 @@ function pilihUjian() {
 }
 async function viewKirim(u) {
   const ref = fb.db.collection('ujianKiriman').doc(u.id + '_' + ps.p.pid);
-  const siapa = `<div class="mu">Peserta</div><h2>${ps.p.no ? ps.p.no + '. ' : ''}${esc(ps.p.nama)}</h2><div class="mu">Kelas ${esc(ps.kelas.nama)} · ${esc(u.judul)}</div>`;
+  const siapa = `<div class="mu">Peserta</div><h2>${ps.p.no ? ps.p.no + '. ' : ''}${esc(ps.p.nama)}</h2><div class="mu">${esc(namaKls(ps.kelas.nama))} · ${esc(u.judul)}</div>`;
   const sudah = teks => {
     kartu(`${siapa}<div class="aud"><b>✅ ${esc(teks)}</b><div class="mu">Jazakumullahu khairan. Penguji akan mendengarkan dan menilai bacaan Anda.</div></div>
       <button class="o w100 mt" id="lain">Kirim untuk peserta lain</button>
@@ -319,15 +346,16 @@ async function viewPeriksa(u, k, pid) {
   sedang = 'periksa'; $('#nav').hidden = true;
   const list = pesertaKelas(k), p = list.find(x => x.pid === pid), kr = KIRIMAN[pid], id = u.id + '_' + pid;
   const n = NILAI[pid] ? JSON.parse(JSON.stringify(NILAI[pid])) : {};
-  let salah = n.salah || [], catatan = n.catatan || '', selesai = !!n.selesai, jeda = null;
+  let salah = (n.salah || []).map((e, i) => ({ id: 'l' + i, ws: [], q: '', ...e })), catatan = n.catatan || '', selesai = !!n.selesai, jeda = null;
   layar(`<div class="panel"><div class="atas"><button class="o sm" id="balik" aria-label="Kembali ke daftar">‹</button>
-      <div class="g"><h3>${p.no ? p.no + '. ' : ''}${esc(p.nama)}</h3><div class="mu"><span>Kelas ${esc(k.nama)}</span> · <span id="st"></span></div></div><div class="big" id="skor"></div></div>
+      <div class="g"><h3>${p.no ? p.no + '. ' : ''}${esc(p.nama)}</h3><div class="mu"><span>${esc(namaKls(k.nama))}</span> · <span id="st"></span></div></div><div class="big" id="skor"></div></div>
       <div id="aud">${kr && kr.audio ? '<div class="mu mt">Memuat rekaman…</div>' : ''}</div></div>
     ${kr ? (kr.audio ? '' : '<div class="c mu">Rekaman peserta ini sudah dihapus. Nilainya tetap tersimpan.</div>')
       : `<div class="c"><h2>Belum ada rekaman</h2><div class="mu">Anda tetap bisa menilai langsung, atau memasukkan rekaman yang dikirim peserta lewat WhatsApp.</div><div id="rek"></div><button class="w100 mt" id="kirim" hidden>Simpan rekaman peserta</button><div id="prog" class="mu mt"></div></div>`}
-    <details class="c"><summary>${esc(bacaanLabel(u))}</summary><div id="teks" class="mu">Memuat teks…</div></details>
-    ${KATEGORI.map(c => `<div class="c kat"><div class="jd"><h3>${esc(c.n)}</h3><span class="mu" data-tot="${c.id}"></span></div>
-      <div class="min">${[1, 2, 3, 4, 5].map(x => `<button data-c="${c.id}" data-v="${x}" aria-label="${esc(c.n)} minus ${x}">−${x}</button>`).join('')}</div><div data-er="${c.id}"></div></div>`).join('')}
+    <div class="c"><h2>${esc(bacaanLabel(u))}</h2><div class="mu">Tekan kata yang salah (boleh beberapa kata), lalu ketuk Catat kesalahan.</div><div id="teks" class="mu">Memuat teks…</div>
+      <button class="o w100 mt" id="tanpaKata">Kurangi poin tanpa memilih kata</button></div>
+    <div class="c"><div class="jd"><h2>Catatan kesalahan</h2><span class="mu" id="tot"></span></div><div id="daftarSalah"></div></div>
+    <div id="selbar" hidden><div><span id="selinfo"></span><button class="o sm" id="selx">Batal</button><button class="sm" id="selok">Catat kesalahan</button></div></div>
     <div class="c"><label for="cat" style="margin-top:0">Catatan umum (boleh kosong)</label><textarea id="cat">${esc(catatan)}</textarea>
       <button class="w100 mt" id="selesai">Selesai, lanjut ke berikutnya</button>
       ${kr ? '<button class="t w100 mt" id="ulang">Hapus rekaman dan izinkan kirim ulang</button>' : ''}</div>`);
@@ -342,24 +370,67 @@ async function viewPeriksa(u, k, pid) {
   };
   const ubah = () => { if (jeda) clearTimeout(jeda.h); jeda = { h: setTimeout(() => simpan().catch(() => { }), 500) }; $('#st').textContent = 'Menyimpan…'; };
   const tuntaskan = () => { if (jeda) { clearTimeout(jeda.h); return simpan(); } };
-  const skor = () => {
-    $('#skor').textContent = nilaiDari(salah);
-    KATEGORI.forEach(c => { const t = salah.filter(e => e.k === c.id).reduce((a, e) => a + e.p, 0); $(`[data-tot="${c.id}"]`).textContent = t ? '−' + t : ''; });
+  const pilihan = new Set(); let waktu = null; // waktu rekaman saat kata pertama ditekan
+  const detik = () => { const a = au(); return a ? Math.round(a.currentTime) : 0; };
+  const bar = () => { $('#selbar').hidden = !pilihan.size; $('#selinfo').textContent = `${pilihan.size} kata dipilih`; };
+  const pilihKata = k => {
+    if (!pilihan.size) waktu = detik();
+    if (!pilihan.delete(k)) pilihan.add(k);
+    const el = $(`#teks [data-k="${k}"]`); if (el) el.classList.toggle('sel', pilihan.has(k)); bar();
   };
-  const daftar = c => {
-    const el = $(`[data-er="${c}"]`);
-    el.innerHTML = salah.map((e, i) => e.k !== c ? '' : `<div class="er"><b>−${e.p}</b><input data-i="${i}" value="${esc(e.ket)}" placeholder="Keterangan" aria-label="Keterangan kesalahan"><button data-h="${i}" aria-label="Hapus kesalahan">✕</button>
-      ${e.w ? `<button class="wk" data-w="${e.w}">Putar lagi dari ${fmtDur(e.w)}</button>` : ''}</div>`).reverse().join('');
-    el.querySelectorAll('input').forEach(x => x.oninput = () => { salah[+x.dataset.i].ket = x.value; ubah(); });
-    el.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { salah.splice(+b.dataset.h, 1); KATEGORI.forEach(y => daftar(y.id)); skor(); ubah(); });
-    el.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const a = au(); if (a) { a.currentTime = Math.max(0, +b.dataset.w - 4); a.play(); } });
+  const batalPilih = () => { pilihan.clear(); $$('#teks .sel').forEach(x => x.classList.remove('sel')); bar(); };
+  const gambar = () => {
+    const jml = salah.reduce((a, e) => a + e.p, 0);
+    $('#skor').textContent = nilaiDari(salah); $('#tot').textContent = jml ? `${salah.length} kesalahan, −${jml}` : '';
+    const tanda = new Map(); salah.forEach(e => e.ws.forEach(k => tanda.set(k, (tanda.get(k) || 0) + 1)));
+    $$('#teks .w').forEach(x => x.classList.toggle('err', tanda.has(x.dataset.k)));
+    $('#daftarSalah').innerHTML = salah.map(e => `<div class="er"><b>−${e.p}</b><button class="isi" data-e="${e.id}">${e.q ? `<span class="ar" lang="ar">${esc(e.q)}</span>` : ''}<span class="mu">${esc([posisi(e, u), jenisDari(e.k).n].filter(Boolean).join(' · '))}</span>${e.ket ? `<span>${esc(e.ket)}</span>` : ''}</button>
+      <button data-h="${e.id}" aria-label="Hapus kesalahan">✕</button>${e.w && kr && kr.audio ? `<button class="wk" data-w="${e.w}">▶ Putar dari ${fmtDur(Math.max(0, e.w - 4))}</button>` : ''}</div>`).join('') || '<div class="empty">Belum ada kesalahan.</div>';
+    $$('#daftarSalah [data-e]').forEach(x => x.onclick = () => catat(salah.find(e => e.id === x.dataset.e)));
+    $$('#daftarSalah [data-h]').forEach(x => x.onclick = () => { if (!confirm('Hapus kesalahan ini?')) return; salah = salah.filter(e => e.id !== x.dataset.h); gambar(); ubah(); });
+    $$('#daftarSalah [data-w]').forEach(x => x.onclick = () => { const a = au(); if (a) { a.currentTime = Math.max(0, +x.dataset.w - 4); a.play(); } });
   };
-  $$('.min button').forEach(b => b.onclick = () => {
-    const a = au(); salah.push({ k: b.dataset.c, p: +b.dataset.v, ket: '', w: a ? Math.round(a.currentTime) : 0 });
-    daftar(b.dataset.c); skor(); ubah();
-  });
+  // Lembar catat kesalahan: poin, jenis (boleh kosong), dan catatan. Rekaman dijeda selama mengisi.
+  const catat = asal => {
+    const lama = !!asal.id, e = { k: 'umum', p: 0, ket: '', ...asal }, a = au(), jalan = a && !a.paused;
+    if (jalan) a.pause();
+    sheet(`<h2>${lama ? 'Ubah kesalahan' : 'Catat kesalahan'}</h2>${e.q ? `<div class="ar" lang="ar" style="font-size:28px">${esc(e.q)}</div>` : ''}<div class="mu">${esc(posisi(e, u) || 'Tanpa memilih kata')}</div>
+      <label>Kurangi poin</label><div class="min">${[1, 2, 3, 4, 5].map(x => `<button data-v="${x}" aria-label="Minus ${x}">−${x}</button>`).join('')}</div>
+      <label>Jenis kesalahan (boleh dilewati)</label><div class="chips" id="eJ">${KATEGORI.map(c => `<button data-j="${c.id}">${esc(c.n)}</button>`).join('')}</div>
+      <label for="eK">Catatan</label><textarea id="eK" placeholder="Misal: huruf ح terdengar seperti ه">${esc(e.ket)}</textarea><div class="chips mt" id="eF"></div>
+      <div class="r mt"><button class="o" data-tutup>Batal</button><button id="eS">Simpan</button></div>`);
+    sheetKunci = true; saatTutup = () => { if (jalan && a.isConnected) a.play().catch(() => { }); };
+    const tampil = () => {
+      $$('#sheetIn [data-v]').forEach(x => { x.classList.toggle('on', +x.dataset.v === e.p); x.setAttribute('aria-pressed', +x.dataset.v === e.p); });
+      $$('#eJ button').forEach(x => { x.classList.toggle('on', x.dataset.j === e.k); x.setAttribute('aria-pressed', x.dataset.j === e.k); });
+      $('#eF').innerHTML = FRASA[e.k].map(f => `<button data-f="${esc(f)}">+ ${esc(f)}</button>`).join('');
+      $$('#eF button').forEach(x => x.onclick = () => { const t = $('#eK'), v = t.value.trim(); t.value = v ? v + ', ' + x.dataset.f : x.dataset.f; });
+    };
+    tampil();
+    $$('#sheetIn [data-v]').forEach(x => x.onclick = () => { e.p = +x.dataset.v; tampil(); });
+    $$('#eJ button').forEach(x => x.onclick = () => { e.k = e.k === x.dataset.j ? 'umum' : x.dataset.j; tampil(); });
+    $('#eS').onclick = () => {
+      if (!e.p) return toast('Pilih dulu poinnya, −1 sampai −5');
+      e.ket = $('#eK').value.trim();
+      if (lama) salah = salah.map(x => x.id === e.id ? e : x); else { e.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); salah.push(e); batalPilih(); }
+      tutupSheet(); gambar(); ubah();
+    };
+  };
+  const tekanKata = k => {
+    const ada = salah.filter(e => e.ws.includes(k));
+    if (pilihan.size || !ada.length) return pilihKata(k);
+    sheet(`<h2><span class="ar" lang="ar" style="font-size:28px">${esc(kata(k))}</span></h2><div class="mu">Kata ini sudah dicatat. Ketuk untuk mengubah.</div>
+      <div class="list">${ada.map(e => `<button data-e="${e.id}"><b class="salah">−${e.p}</b><span class="g">${esc(jenisDari(e.k).n)}<small>${esc(e.ket)}</small></span>›</button>`).join('')}</div>
+      <div class="r mt"><button class="o" data-tutup>Tutup</button><button id="mT">+ Kesalahan lain</button></div>`);
+    $$('#sheetIn [data-e]').forEach(x => x.onclick = () => catat(salah.find(e => e.id === x.dataset.e)));
+    $('#mT').onclick = () => { tutupSheet(); pilihKata(k); };
+  };
+  $('#teks').onclick = ev => { const w = ev.target.closest('.w'); if (w) tekanKata(w.dataset.k); };
+  $('#selx').onclick = batalPilih;
+  $('#selok').onclick = () => { const ws = urutKunci(pilihan); catat({ ws, q: ws.map(kata).join(' '), w: waktu }); };
+  $('#tanpaKata').onclick = () => catat({ ws: [], q: '', w: detik() });
   $('#cat').oninput = e => { catatan = e.target.value; ubah(); };
-  KATEGORI.forEach(c => daftar(c.id)); skor(); $('#st').textContent = selesai ? 'Sudah dinilai' : 'Belum selesai';
+  gambar(); $('#st').textContent = selesai ? 'Sudah dinilai' : 'Belum selesai';
   const kembali = () => keTab('nilai');
   $('#balik').onclick = () => { const s = tuntaskan(); if (s) s.catch(() => { }); kembali(); };
   $('#selesai').onclick = e => kerja(e.target, 'Menyimpan…', async () => {
@@ -387,7 +458,7 @@ async function viewPeriksa(u, k, pid) {
     });
   }
   const layarIni = $('#aud');
-  quran().then(() => { if (layarIni.isConnected) { $('#teks').className = ''; $('#teks').innerHTML = mushafHtml(u.bacaan); } }).catch(e => { if (layarIni.isConnected) $('#teks').textContent = errTeks(e); });
+  quran().then(() => { if (layarIni.isConnected) { $('#teks').className = ''; $('#teks').innerHTML = mushafHtml(u.bacaan, new Map()); gambar(); } }).catch(e => { if (layarIni.isConnected) $('#teks').textContent = errTeks(e); });
   if (kr && kr.audio) muatAudio(kr.audio).then(url => {
     if (!layarIni.isConnected) return;
     layarIni.innerHTML = `<audio controls preload="metadata" src="${url}"></audio><div class="ab"><button class="o sm" data-g="-3">⏪ 3 dtk</button><button class="o sm" data-g="3">3 dtk ⏩</button><button class="o sm" id="cepat">Kecepatan 1×</button></div>`;
@@ -399,28 +470,29 @@ async function viewPeriksa(u, k, pid) {
 
 // ---------- Rekap ----------
 let rinci = true;
-function barisRekap(k) {
+function barisRekap(k, u, kol) {
   return pesertaKelas(k).map(p => {
     const st = statusPeserta(p.pid), n = NILAI[p.pid], ok = st.s === 'selesai';
-    const ket = !ok ? '' : [...KATEGORI.flatMap(c => n.salah.filter(e => e.k === c.id).map(e => `${c.s} -${e.p}${e.ket.trim() ? ': ' + e.ket.trim() : ''}`)), n.catatan.trim() && 'Catatan: ' + n.catatan.trim()].filter(Boolean).join('\n');
-    return { no: p.no, nama: p.nama, kat: KATEGORI.map(c => ok ? n.salah.filter(e => e.k === c.id).reduce((a, e) => a + e.p, 0) : null), nilai: ok ? nilaiDari(n.salah) : null, status: ok ? '' : st.t, ket };
+    const ket = !ok ? '' : [...n.salah.map(e => { const l = [posisi(e, u) + (e.q ? ` (${arBiasa(e.q)})` : ''), e.k === 'umum' ? '' : jenisDari(e.k).s, e.ket.trim()].filter(Boolean).join(' - '); return `-${e.p}${l ? ': ' + l : ''}`; }), n.catatan.trim() && 'Catatan: ' + n.catatan.trim()].filter(Boolean).join('\n');
+    return { no: p.no, nama: p.nama, kat: kol.map(c => ok ? n.salah.filter(e => e.k === c.id).reduce((a, e) => a + e.p, 0) : null), nilai: ok ? nilaiDari(n.salah) : null, status: ok ? '' : st.t, ket };
   });
 }
 function viewRekap() {
   sedang = 'rekap';
   const p = pemilih(true); if (!p) return belumAdaUjian();
   if (!KIRIMAN || !NILAI) return kartu(p.html + '<div class="empty">Memuat…</div>');
-  const ks = (p.k ? [p.k] : p.ks).map(k => ({ nama: k.nama, rows: barisRekap(k) })), semua = ks.flatMap(k => k.rows), beres = semua.filter(r => r.nilai !== null).length;
+  const kol = Object.values(NILAI).some(n => n.selesai && n.salah.some(e => e.k === 'umum')) ? [...KATEGORI, UMUM] : KATEGORI;
+  const ks = (p.k ? [p.k] : p.ks).map(k => ({ nama: k.nama, rows: barisRekap(k, p.u, kol) })), semua = ks.flatMap(k => k.rows), beres = semua.filter(r => r.nilai !== null).length;
   layar(`<div class="c">${p.html}<label class="cek"><input type="checkbox" id="rinci"${rinci ? ' checked' : ''}> Sertakan keterangan kesalahan</label>
       <div class="r"><button id="pdf">Unduh PDF</button><button id="word">Unduh Word</button></div>
       <div class="mu mt">${beres} dari ${semua.length} peserta sudah dinilai.${beres < semua.length ? ' Yang belum tetap tercantum tanpa nilai.' : ''}</div></div>
-    ${ks.map(k => `<div class="c"><h2>Kelas ${esc(k.nama)}</h2><div class="scroll"><table><thead><tr><th>No</th><th>Nama</th><th>Nilai</th>${KATEGORI.map(c => `<th>${esc(c.s)}</th>`).join('')}${rinci ? '<th>Keterangan</th>' : ''}</tr></thead>
+    ${ks.map(k => `<div class="c"><h2>${esc(namaKls(k.nama))}</h2><div class="scroll"><table><thead><tr><th>No</th><th>Nama</th><th>Nilai</th>${kol.map(c => `<th>${esc(c.s)}</th>`).join('')}${rinci ? '<th>Keterangan</th>' : ''}</tr></thead>
       <tbody>${k.rows.map(r => `<tr><td>${r.no || ''}</td><td class="kiri">${esc(r.nama)}</td><td><b>${r.nilai ?? ''}</b></td>${r.kat.map(x => `<td>${x === null ? '' : x ? '−' + x : 0}</td>`).join('')}${rinci ? `<td class="ket">${esc(r.status || r.ket)}</td>` : ''}</tr>`).join('')}</tbody></table></div></div>`).join('')}`);
   pasangPemilih();
   $('#rinci').onchange = e => { rinci = e.target.checked; viewRekap(); };
   const buat = (jenis, ext) => e => kerja(e.target, 'Menyiapkan…', async () => {
-    const blob = await Ekspor[jenis]({ judul: p.u.judul, bacaan: bacaanLabel(p.u), tanggal: fmtTgl(p.u.tgl), penguji: localStorage.getItem('ujian-penguji') || '', rinci, kelas: ks });
-    const nama = `Rekap ${p.u.judul} - ${p.k ? 'Kelas ' + p.k.nama : 'Semua kelas'}`.replace(/[\\/:*?"<>|\n]+/g, '-') + ext;
+    const blob = await Ekspor[jenis]({ judul: p.u.judul, bacaan: bacaanLabel(p.u), tanggal: fmtTgl(p.u.tgl), penguji: localStorage.getItem('ujian-penguji') || '', rinci, kolom: kol.map(c => c.id === 'waqaf' ? "Waqaf & Ibtida'" : c.s), kelas: ks.map(k => ({ ...k, nama: k.nama.replace(/^(kelas|kls)\s+/i, '') })) });
+    const nama = `Rekap ${p.u.judul} - ${p.k ? namaKls(p.k.nama) : 'Semua kelas'}`.replace(/[\\/:*?"<>|\n]+/g, '-') + ext;
     siapUnduh(new File([blob], nama, { type: blob.type }));
   });
   $('#pdf').onclick = buat('pdf', '.pdf'); $('#word').onclick = buat('word', '.docx');

@@ -13,7 +13,7 @@ Pasang aturan keamanan yang baru: buka `https://latiefbugis-rgb.github.io/husnul
 1. Buka alamat aplikasi → **Masuk sebagai penguji**.
 2. **👥 Peserta**: ambil daftar dari **foto absen**, **Word (.docx) / Excel / CSV**, atau **ketik/tempel**. Periksa hasilnya, lalu simpan. Mengimpor daftar yang sama lagi hanya memperbarui nomor absen dan menambah nama baru.
 3. **📖 Ujian → Buat ujian**: nama, tanggal, ayat yang dibaca (boleh beberapa surah), dan kelasnya. Lalu bagikan **link peserta** ke grup.
-4. **📝 Penilaian**: pilih kelas dan nama, putar rekamannya, ketuk **−1 … −5** pada aspek yang salah, dan isi keterangan bila perlu. Tersimpan otomatis. Ketuk **Selesai** untuk lanjut ke peserta berikutnya.
+4. **📝 Penilaian**: pilih kelas dan nama, putar rekamannya, tekan **kata yang salah** pada teks ayat (boleh beberapa), ketuk **Catat kesalahan**, pilih **−1 … −5**, lalu beri jenis dan catatan bila perlu. Untuk kesalahan umum ada **Kurangi poin tanpa memilih kata**. Tersimpan otomatis. Ketuk **Selesai** untuk lanjut ke peserta berikutnya.
 5. **📊 Rekap**: tabel urut nomor absen, unduh **PDF** atau **Word**, per kelas atau semua kelas.
 
 Nama penguji di dokumen diatur di **⚙️ Atur**.
@@ -24,7 +24,7 @@ Buka link → pilih kelas → pilih nama → **Rekam suara** atau **Pilih file s
 
 ## Penilaian
 
-Setiap peserta mulai dari 100, dikurangi poin kesalahan pada makhraj huruf, sifat huruf, hukum-hukum bacaan, dan waqaf & ibtida'. Nilai terendah 0.
+Setiap peserta mulai dari 100, dikurangi poin setiap kesalahan. Kesalahan bisa diberi jenis (makhraj huruf, sifat huruf, hukum-hukum bacaan, waqaf & ibtida'); yang tanpa jenis masuk kolom **Umum** di rekap. Posisi katanya ikut tertulis di rekap. Nilai terendah 0.
 
 ## Batasan
 
