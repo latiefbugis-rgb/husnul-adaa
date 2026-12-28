@@ -329,16 +329,49 @@ function statusPeserta(pid) {
   return k ? { s: 'tunggu', t: 'Menunggu dinilai', c: 'wn' } : { s: 'belum', t: 'Belum mengirim', c: '' };
 }
 
+// ---------- Laporan peserta yang belum mengirim (teks untuk WhatsApp) ----------
+const belumKirim = k => pesertaKelas(k).filter(x => statusPeserta(x.pid).s === 'belum');
+const tombolBelum = ks => `<button class="o w100 mt" id="belum">📋 Laporan belum mengirim: ${ks.reduce((a, k) => a + belumKirim(k).length, 0)} peserta</button>`;
+function teksBelum(u, ks, link) {
+  const j = new Date(), jam = `${String(j.getHours()).padStart(2, '0')}.${String(j.getMinutes()).padStart(2, '0')}`;
+  const isi = ks.map(k => ({ k, b: belumKirim(k), n: pesertaKelas(k).length })).filter(x => x.n);
+  return [`*BELUM MENGIRIM REKAMAN*\n${u.judul}\nPer ${fmtTgl(tglHariIni())}, pukul ${jam}`,
+    ...isi.map(({ k, b, n }) => `*${namaKls(k.nama)}* (${b.length ? `${b.length} dari ${n} peserta` : `${n} peserta`})\n${b.length ? b.map(x => `${x.no ? x.no + '. ' : '- '}${x.nama}`).join('\n') : '✅ Semua sudah mengirim'}`),
+    ...(isi.length > 1 ? [`Total belum mengirim: ${isi.reduce((a, x) => a + x.b.length, 0)} dari ${isi.reduce((a, x) => a + x.n, 0)} peserta`] : []),
+    ...(link ? [`Mohon segera mengirim rekaman lewat link ini:\n${linkUjian()}`] : [])].join('\n\n');
+}
+function sheetBelum(u, ks) {
+  sheet(`<h2>Peserta yang belum mengirim</h2>${ks.length > 1 ? `<label for="bK">Kelas</label><select id="bK"><option value="*">Semua kelas</option>${ks.map(k => `<option value="${k.id}">${esc(k.nama)} (${belumKirim(k).length} belum)</option>`).join('')}</select>` : ''}
+    <label class="cek"><input type="checkbox" id="bL"${u.aktif ? ' checked' : ' disabled'}> Sertakan link ujian${u.aktif ? '' : ' (ujian sedang ditutup)'}</label>
+    <textarea id="bT" aria-label="Isi laporan" style="min-height:38vh"></textarea><div class="mu">Teks ini boleh diubah dulu sebelum dikirim.</div>
+    <div class="r mt"><button id="bS">Salin</button><button id="bW">Kirim ke WhatsApp</button></div><button class="o w100 mt" data-tutup>Tutup</button>`);
+  const isi = () => { const id = $('#bK') ? $('#bK').value : '*'; $('#bT').value = teksBelum(u, id === '*' ? ks : ks.filter(k => k.id === id), $('#bL').checked); };
+  const salin = async pesan => {
+    try { await navigator.clipboard.writeText($('#bT').value); }
+    catch (e) { $('#bT').select(); if (!document.execCommand('copy')) return toast('Tidak bisa menyalin otomatis. Tekan lama teksnya, lalu pilih Salin.'); }
+    toast(pesan);
+  };
+  isi(); if ($('#bK')) $('#bK').onchange = isi; $('#bL').onchange = isi;
+  $('#bS').onclick = () => salin('Laporan tersalin. Tinggal tempel di WhatsApp.');
+  $('#bW').onclick = () => {
+    const t = $('#bT').value, url = 'https://wa.me/?text=' + encodeURIComponent(t), panjang = 'Laporan panjang: sudah disalin, silakan tempel di WhatsApp.';
+    if (url.length < 6000) return window.open(url, '_blank', 'noopener');
+    // Terlalu panjang untuk link WhatsApp: pakai menu Bagikan, atau salin
+    if (navigator.share) navigator.share({ text: t }).catch(e => { if (e.name !== 'AbortError') salin(panjang); });
+    else salin(panjang);
+  };
+}
+
 // ---------- Penilaian ----------
 function viewNilai() {
   sedang = 'nilai';
   const p = pemilih(false); if (!p) return belumAdaUjian();
   if (!KIRIMAN || !NILAI) return kartu(p.html + '<div class="empty">Memuat…</div>');
   const list = pesertaKelas(p.k), st = list.map(x => statusPeserta(x.pid)), hit = s => st.filter(x => s.includes(x.s)).length;
-  layar(`<div class="c">${p.html}</div>
+  layar(`<div class="c">${p.html}${tombolBelum(p.ks)}</div>
     <div class="c"><div class="mu">${hit(['selesai'])} sudah dinilai · ${hit(['tunggu', 'proses'])} menunggu · ${hit(['belum'])} belum mengirim</div>
     <div class="list">${list.map((x, i) => `<button data-p="${esc(x.pid)}"><span class="no">${x.no || ''}</span><span class="g">${esc(x.nama)}</span>${st[i].s === 'selesai' ? `<b class="nilai">${nilaiDari(NILAI[x.pid].salah)}</b>` : `<span class="pill ${st[i].c}">${st[i].t}</span>`}</button>`).join('') || '<div class="empty">Belum ada peserta di kelas ini.</div>'}</div></div>`);
-  pasangPemilih();
+  pasangPemilih(); $('#belum').onclick = () => sheetBelum(p.u, p.ks);
   $$('[data-p]').forEach(b => b.onclick = () => viewPeriksa(p.u, p.k, b.dataset.p));
 }
 let simpanNilaiP = null;
@@ -485,10 +518,11 @@ function viewRekap() {
   const ks = (p.k ? [p.k] : p.ks).map(k => ({ nama: k.nama, rows: barisRekap(k, p.u, kol) })), semua = ks.flatMap(k => k.rows), beres = semua.filter(r => r.nilai !== null).length;
   layar(`<div class="c">${p.html}<label class="cek"><input type="checkbox" id="rinci"${rinci ? ' checked' : ''}> Sertakan keterangan kesalahan</label>
       <div class="r"><button id="pdf">Unduh PDF</button><button id="word">Unduh Word</button></div>
-      <div class="mu mt">${beres} dari ${semua.length} peserta sudah dinilai.${beres < semua.length ? ' Yang belum tetap tercantum tanpa nilai.' : ''}</div></div>
+      <div class="mu mt">${beres} dari ${semua.length} peserta sudah dinilai.${beres < semua.length ? ' Yang belum tetap tercantum tanpa nilai.' : ''}</div>${tombolBelum(p.ks)}</div>
     ${ks.map(k => `<div class="c"><h2>${esc(namaKls(k.nama))}</h2><div class="scroll"><table><thead><tr><th>No</th><th>Nama</th><th>Nilai</th>${kol.map(c => `<th>${esc(c.s)}</th>`).join('')}${rinci ? '<th>Keterangan</th>' : ''}</tr></thead>
       <tbody>${k.rows.map(r => `<tr><td>${r.no || ''}</td><td class="kiri">${esc(r.nama)}</td><td><b>${r.nilai ?? ''}</b></td>${r.kat.map(x => `<td>${x === null ? '' : x ? '−' + x : 0}</td>`).join('')}${rinci ? `<td class="ket">${esc(r.status || r.ket)}</td>` : ''}</tr>`).join('')}</tbody></table></div></div>`).join('')}`);
   pasangPemilih();
+  $('#belum').onclick = () => sheetBelum(p.u, p.ks);
   $('#rinci').onchange = e => { rinci = e.target.checked; viewRekap(); };
   const buat = (jenis, ext) => e => kerja(e.target, 'Menyiapkan…', async () => {
     const blob = await Ekspor[jenis]({ judul: p.u.judul, bacaan: bacaanLabel(p.u), tanggal: fmtTgl(p.u.tgl), penguji: localStorage.getItem('ujian-penguji') || '', rinci, kolom: kol.map(c => c.id === 'waqaf' ? "Waqaf & Ibtida'" : c.s), kelas: ks.map(k => ({ ...k, nama: k.nama.replace(/^(kelas|kls)\s+/i, '') })) });

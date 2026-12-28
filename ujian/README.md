@@ -15,6 +15,7 @@ Pasang aturan keamanan yang baru: buka `https://latiefbugis-rgb.github.io/husnul
 3. **📖 Ujian → Buat ujian**: nama, tanggal, ayat yang dibaca (boleh beberapa surah), dan kelasnya. Lalu bagikan **link peserta** ke grup.
 4. **📝 Penilaian**: pilih kelas dan nama, putar rekamannya, tekan **kata yang salah** pada teks ayat (boleh beberapa), ketuk **Catat kesalahan**, pilih **−1 … −5**, lalu beri jenis dan catatan bila perlu. Untuk kesalahan umum ada **Kurangi poin tanpa memilih kata**. Tersimpan otomatis. Ketuk **Selesai** untuk lanjut ke peserta berikutnya.
 5. **📊 Rekap**: tabel urut nomor absen, unduh **PDF** atau **Word**, per kelas atau semua kelas.
+6. **📋 Laporan belum mengirim** (di Penilaian dan Rekap): daftar peserta yang belum mengirim rekaman, semua kelas atau satu kelas, siap **disalin** atau dikirim ke **WhatsApp**.
 
 Nama penguji di dokumen diatur di **⚙️ Atur**.
 
