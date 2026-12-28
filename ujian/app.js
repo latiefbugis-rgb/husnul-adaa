@@ -382,13 +382,13 @@ async function viewPeriksa(u, k, pid) {
   let salah = (n.salah || []).map((e, i) => ({ id: 'l' + i, ws: [], q: '', ...e })), catatan = n.catatan || '', selesai = !!n.selesai, jeda = null;
   layar(`<div class="panel"><div class="atas"><button class="o sm" id="balik" aria-label="Kembali ke daftar">‹</button>
       <div class="g"><h3>${p.no ? p.no + '. ' : ''}${esc(p.nama)}</h3><div class="mu"><span>${esc(namaKls(k.nama))}</span> · <span id="st"></span></div></div><div class="big" id="skor"></div></div>
-      <div id="aud">${kr && kr.audio ? '<div class="mu mt">Memuat rekaman…</div>' : ''}</div></div>
+      <div id="aud">${kr && kr.audio ? '<div class="mu mt">Memuat rekaman…</div>' : ''}</div>
+      <div class="min cepat">${[1, 2, 3, 4, 5].map(x => `<button data-cepat="${x}" aria-label="Kurangi ${x} poin">−${x}</button>`).join('')}<button id="urung" aria-label="Batalkan pengurangan terakhir" disabled>↶</button></div></div>
     ${kr ? (kr.audio ? '' : '<div class="c mu">Rekaman peserta ini sudah dihapus. Nilainya tetap tersimpan.</div>')
       : `<div class="c"><h2>Belum ada rekaman</h2><div class="mu">Anda tetap bisa menilai langsung, atau memasukkan rekaman yang dikirim peserta lewat WhatsApp.</div><div id="rek"></div><button class="w100 mt" id="kirim" hidden>Simpan rekaman peserta</button><div id="prog" class="mu mt"></div></div>`}
-    <div class="c"><h2>${esc(bacaanLabel(u))}</h2><div class="mu">Tekan kata yang salah (boleh beberapa kata), lalu ketuk Catat kesalahan.</div><div id="teks" class="mu">Memuat teks…</div>
-      <button class="o w100 mt" id="tanpaKata">Kurangi poin tanpa memilih kata</button></div>
+    <div class="c"><h2>${esc(bacaanLabel(u))}</h2><div class="mu">Ketuk −1 sampai −5 di atas untuk langsung mengurangi nilai. Bila ingin menandai letaknya, tekan dulu kata yang salah.</div><div id="teks" class="mu">Memuat teks…</div></div>
     <div class="c"><div class="jd"><h2>Catatan kesalahan</h2><span class="mu" id="tot"></span></div><div id="daftarSalah"></div></div>
-    <div id="selbar" hidden><div><span id="selinfo"></span><button class="o sm" id="selx">Batal</button><button class="sm" id="selok">Catat kesalahan</button></div></div>
+    <div id="selbar" hidden><div><span id="selinfo"></span><button class="o sm" id="selx">Batal</button><button class="sm" id="selok">Beri catatan</button></div></div>
     <div class="c"><label for="cat" style="margin-top:0">Catatan umum (boleh kosong)</label><textarea id="cat">${esc(catatan)}</textarea>
       <button class="w100 mt" id="selesai">Selesai, lanjut ke berikutnya</button>
       ${kr ? '<button class="t w100 mt" id="ulang">Hapus rekaman dan izinkan kirim ulang</button>' : ''}</div>`);
@@ -403,9 +403,11 @@ async function viewPeriksa(u, k, pid) {
   };
   const ubah = () => { if (jeda) clearTimeout(jeda.h); jeda = { h: setTimeout(() => simpan().catch(() => { }), 500) }; $('#st').textContent = 'Menyimpan…'; };
   const tuntaskan = () => { if (jeda) { clearTimeout(jeda.h); return simpan(); } };
+  const cepat = [];
+  const idBaru = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const pilihan = new Set(); let waktu = null; // waktu rekaman saat kata pertama ditekan
   const detik = () => { const a = au(); return a ? Math.round(a.currentTime) : 0; };
-  const bar = () => { $('#selbar').hidden = !pilihan.size; $('#selinfo').textContent = `${pilihan.size} kata dipilih`; };
+  const bar = () => { $('#selbar').hidden = !pilihan.size; $('#selinfo').textContent = `${pilihan.size} kata dipilih, ketuk −1 sampai −5`; };
   const pilihKata = k => {
     if (!pilihan.size) waktu = detik();
     if (!pilihan.delete(k)) pilihan.add(k);
@@ -415,9 +417,11 @@ async function viewPeriksa(u, k, pid) {
   const gambar = () => {
     const jml = salah.reduce((a, e) => a + e.p, 0);
     $('#skor').textContent = nilaiDari(salah); $('#tot').textContent = jml ? `${salah.length} kesalahan, −${jml}` : '';
+    while (cepat.length && !salah.some(e => e.id === cepat[cepat.length - 1])) cepat.pop();
+    $('#urung').disabled = !cepat.length;
     const tanda = new Map(); salah.forEach(e => e.ws.forEach(k => tanda.set(k, (tanda.get(k) || 0) + 1)));
     $$('#teks .w').forEach(x => x.classList.toggle('err', tanda.has(x.dataset.k)));
-    $('#daftarSalah').innerHTML = salah.map(e => `<div class="er"><b>−${e.p}</b><button class="isi" data-e="${e.id}">${e.q ? `<span class="ar" lang="ar">${esc(e.q)}</span>` : ''}<span class="mu">${esc([posisi(e, u), jenisDari(e.k).n].filter(Boolean).join(' · '))}</span>${e.ket ? `<span>${esc(e.ket)}</span>` : ''}</button>
+    $('#daftarSalah').innerHTML = salah.map(e => `<div class="er"><b>−${e.p}</b><button class="isi" data-e="${e.id}">${e.q ? `<span class="ar" lang="ar">${esc(e.q)}</span>` : ''}<span class="mu">${esc([posisi(e, u), jenisDari(e.k).n].filter(Boolean).join(' · '))}</span>${e.ket ? `<span>${esc(e.ket)}</span>` : '<span class="tambah">+ Catatan</span>'}</button>
       <button data-h="${e.id}" aria-label="Hapus kesalahan">✕</button>${e.w && kr && kr.audio ? `<button class="wk" data-w="${e.w}">▶ Putar dari ${fmtDur(Math.max(0, e.w - 4))}</button>` : ''}</div>`).join('') || '<div class="empty">Belum ada kesalahan.</div>';
     $$('#daftarSalah [data-e]').forEach(x => x.onclick = () => catat(salah.find(e => e.id === x.dataset.e)));
     $$('#daftarSalah [data-h]').forEach(x => x.onclick = () => { if (!confirm('Hapus kesalahan ini?')) return; salah = salah.filter(e => e.id !== x.dataset.h); gambar(); ubah(); });
@@ -445,7 +449,7 @@ async function viewPeriksa(u, k, pid) {
     $('#eS').onclick = () => {
       if (!e.p) return toast('Pilih dulu poinnya, −1 sampai −5');
       e.ket = $('#eK').value.trim();
-      if (lama) salah = salah.map(x => x.id === e.id ? e : x); else { e.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); salah.push(e); batalPilih(); }
+      if (lama) salah = salah.map(x => x.id === e.id ? e : x); else { e.id = idBaru(); salah.push(e); batalPilih(); }
       tutupSheet(); gambar(); ubah();
     };
   };
@@ -461,7 +465,12 @@ async function viewPeriksa(u, k, pid) {
   $('#teks').onclick = ev => { const w = ev.target.closest('.w'); if (w) tekanKata(w.dataset.k); };
   $('#selx').onclick = batalPilih;
   $('#selok').onclick = () => { const ws = urutKunci(pilihan); catat({ ws, q: ws.map(kata).join(' '), w: waktu }); };
-  $('#tanpaKata').onclick = () => catat({ ws: [], q: '', w: detik() });
+  // Pengurangan cepat: langsung tercatat (beserta kata yang sedang dipilih) dan rekaman tetap berjalan
+  $$('[data-cepat]').forEach(b => b.onclick = () => {
+    const ws = urutKunci(pilihan), e = { id: idBaru(), k: 'umum', p: +b.dataset.cepat, ket: '', ws, q: ws.map(kata).join(' '), w: ws.length ? waktu : detik() };
+    salah.push(e); cepat.push(e.id); batalPilih(); gambar(); ubah();
+  });
+  $('#urung').onclick = () => { const id = cepat.pop(); salah = salah.filter(e => e.id !== id); gambar(); ubah(); };
   $('#cat').oninput = e => { catatan = e.target.value; ubah(); };
   gambar(); $('#st').textContent = selesai ? 'Sudah dinilai' : 'Belum selesai';
   const kembali = () => keTab('nilai');
