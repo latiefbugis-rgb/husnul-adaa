@@ -982,12 +982,25 @@ function viewMasuk() {
       <div class="g"><b>${esc(namaDari(r))}</b> ${r.audioMurid ? '<span class="tag">🎧 ' + (r.audioMurid.dur ? fmtDur(r.audioMurid.dur) : 'audio') + '</span>' : ''}
         <div class="mu">${fmtHariTgl(r.tanggal)} · ${esc(bacaanSingkat(r))}</div>
         ${r.catatanMurid ? `<div class="mu">“${esc(r.catatanMurid)}”</div>` : ''}</div>
-      <span class="mu">Nilai ›</span></div>`).join('') : '<div class="empty">Belum ada setoran baru.</div>'}
+      <div class="f0" style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="mu">Nilai ›</span><button class="o sm" data-hs="${r.id}" style="color:var(--rd);min-height:0;padding:4px 10px">🗑️ Hapus</button></div></div>`).join('') : '<div class="empty">Belum ada setoran baru.</div>'}
   </div>
   <button class="o w100" id="nilaiBaru">+ Penilaian tanpa setoran (misal dari WhatsApp)</button>`;
   if ($('#keAtur')) $('#keAtur').onclick = () => keTab('atur');
   document.querySelectorAll('[data-s]').forEach(x => x.onclick = () => bukaSetoran(x.dataset.s));
   document.querySelectorAll('[data-p]').forEach(x => x.onclick = () => simakPerbaikan(x.dataset.p));
+  // Hapus setoran yang belum dinilai (misal terkirim ganda atau salah kirim)
+  document.querySelectorAll('[data-hs]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const r = SETORAN.find(x => x.id === b.dataset.hs); if (!r) return;
+    if (!confirm(`Hapus setoran ${namaDari(r)} (${fmtHariTgl(r.tanggal)} · ${bacaanSingkat(r)}) beserta audionya? Tidak bisa dibatalkan.`)) return;
+    b.disabled = true; b.textContent = 'Menghapus…';
+    try {
+      await fb.db.collection('setoran').doc(r.id).delete();
+      for (const a of audioIds(r)) await hapusAudio(a);
+      if (draft && draft.setoranId === r.id) { draft = newDraft(); saveDraft(); }
+      toast('Setoran dihapus');
+    } catch (err) { b.disabled = false; b.textContent = '🗑️ Hapus'; toast(errTeks(err)); }
+  });
   $('#nilaiBaru').onclick = () => {
     if (draft.setoranId || draftKotor()) {
       if (!confirm('Mulai penilaian baru? Penilaian yang sedang dikerjakan akan dikosongkan.')) return keTab('nilai');
